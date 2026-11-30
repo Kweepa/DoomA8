@@ -18,6 +18,7 @@
 !source "map_counts.asm"
 !source "mapacc.asm"
 !source "bbc/bbchw.asm"
+!source "bbc/bbclayout.asm"
 !if  ENEMY_PTR_N != ENEMY_NTYPES {
 	!error "mem.asm ENEMY_PTR_N must equal ENEMY_NTYPES"
 }
@@ -37,15 +38,30 @@ HZ_BASE		= HZ_TABLES_END
 ; ============================================================ LO
 *= LOCODE_BASE
 seg_lo
+; [$0E00, BBC_QS_END): pure code and read-only data only. The QSAVE overlay
+; loads over it and bbc_qs_restore_leaves copies it back from SWR 7, so nothing
+; here may hold state that must survive a quicksave (SMC is rewritten per call
+; or restored to its assembled default, e.g. rocket.asm rkt_red_off).
 boot_entry
 	jmp start
+mod_line
+!source "bbc/bbcline.asm"
+!source "bbc/bbcleaves.asm"
+mod_weapon_spr
+!source "weapon_spr.asm"
+mod_splat_spr
+!source "splat_spr.asm"
+mod_enemy_muzzle
+!source "enemy_muzzle.asm"
+qs_span_end
+!if qs_span_end < BBC_QS_END {
+	!error "LO pure span shorter than the QSAVE overlay area; end=$", qs_span_end
+}
+; Everything below keeps state (IRQ, loader glue, HUD cache, stamp vars).
 mod_irq
 !source "bbc/bbcirq.asm"
 mod_vic
 !source "bbc/bbcvideo.asm"
-mod_line
-!source "bbc/bbcline.asm"
-!source "bbc/bbcleaves.asm"
 mod_hud_flush
 !source "bbc/bbchud.asm"
 mod_stamp
@@ -55,12 +71,6 @@ mod_loader_glue
 !source "bbc/bbcstubs.asm"
 mod_sound
 !source "bbc/bbcsound.asm"
-mod_weapon_spr
-!source "weapon_spr.asm"
-mod_splat_spr
-!source "splat_spr.asm"
-mod_enemy_muzzle
-!source "enemy_muzzle.asm"
 seg_lo_end
 !if seg_lo_end > PLAY_BLOCK {
 	!error "LO segment runs into the play block; end=$", seg_lo_end

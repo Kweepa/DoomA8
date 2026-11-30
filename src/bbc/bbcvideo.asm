@@ -4,24 +4,6 @@
 ; driven from bbcirq.asm. Code that writes the shadow sits in LO (seg "leaves").
 !zone bbcvideo
 
-ROWB		= 320			; bytes per character row (MODE 4 and 5)
-BUF_ROWS	= 25
-HUD_ROWS	= 9
-VP_ROWS		= 16
-VP_GUTTER	= 8*8			; 8 black byte-columns on the left
-BUF_A		= $3000
-BUF_B		= BUF_A + BUF_ROWS*ROWB	; $4F40
-BUF_END		= BUF_B + BUF_ROWS*ROWB	; $6E80
-VP_A		= BUF_A + HUD_ROWS*ROWB + VP_GUTTER
-VP_B		= BUF_B + HUD_ROWS*ROWB + VP_GUTTER
-VP_BYTES	= 24*8			; one viewport character row, gutters excluded
-PAPER_FILL	= $0f			; all four pixels %01
-BMP_DRAW_W	= 24			; viewport byte columns (a8stamp.asm stamp_anchor clamp)
-
-!if BUF_END > $7000 {
-	!error "screen buffers past $7000"
-}
-
 ; HUD ink per band (black paper). Band 0: rows 0-1, band 1: rows 3-5, band 2: row 7.
 HUD_INK0	= BBC_YELLOW
 HUD_INK1	= BBC_YELLOW

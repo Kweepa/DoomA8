@@ -41,3 +41,27 @@ ALOGTAB		= $CC40			; 256
 ; Not placed yet (Phase 2+): LINE_TAB / LINE_TAB_END, WPN_RAM / WPN_FLASH /
 ; WPN_FLASH2 / WPN_EMUZ / WPN_SPLAT, BMP_A / BMP_B, GAME_DL_STAGE /
 ; GAME_DL_N / GAME_DL_JVB.
+
+; Quicksave (Phase 5). The QSAVE overlay (code + 640 B slot) loads at QS_OVL over
+; the first QS_RESTORE_LEN bytes of LO, which hold only pure code and read-only
+; data (line drawer, frame clear, sprite rects); bbc_qs_restore_leaves copies
+; them back from the pristine copy in SWR 7.
+QS_RESTORE_LEN	= $0700
+BBC_QS_END	= QS_OVL + QS_RESTORE_LEN
+
+; SWR bank 7 after boot: data $8000-$8CFF, then the quicksave / MOS-call areas.
+B7_DATA_END	= $8d00
+B7_PRISTINE	= $8d00			; QS_RESTORE_LEN bytes of LO from $0E00
+B7_SWAP_ZP	= $9400			; ZP $00-$EF: MOS copy while the game runs
+B7_SWAP_LO	= $9500			; $0400-$0CFF (9 pages)
+B7_MOS_HW	= $9f00			; MOS hardware state at takeover (bbcboot.asm)
+B7_SWAP_HZ	= $a000			; HAZEL (8 KB): MOS copy while the game runs
+; B7_MOS_HW offsets
+MHW_SV_IER	= 0
+MHW_UV_IER	= 1
+MHW_UV_ACR	= 2
+MHW_SV_DDRA	= 3
+MHW_ACCCON	= 4
+MHW_ROMSEL	= 5
+MHW_IRQ1V	= 6			; 2 bytes
+MHW_BRKV	= 8			; 2 bytes

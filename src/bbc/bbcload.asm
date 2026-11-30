@@ -189,9 +189,239 @@ bbc_boot_device
 a8_reboot_menu
 	jmp load_fail_hang
 
-; Quicksave: Phase 5.
+; --- quicksave ---------------------------------------------------------------
+; loader.asm qs_call (BBC branch): A = QSO_SAVE / VERIFY / RESTORE. Load QSAVE
+; from SWR over the LO pure span, run it, then put the span back. C from the overlay.
+qs_name_bbc	!text "QSAVE", 0
+
 bbc_qs_call
-	sec
+	pha
+	lda #<QS_OVL
+	sta load_dest
+	lda #>QS_OVL
+	sta load_dest+1
+	ldx #<qs_name_bbc
+	ldy #>qs_name_bbc
+	jsr LoadPrg				; SEI (load_irq_off); IRQs stay off
+	pla
+	bcs .qc_rts
+	jsr QS_OVL
+	php
+	jsr bbc_qs_restore_leaves
+	plp
+.qc_rts
 	rts
+
+; Copy QS_RESTORE_LEN bytes of pristine LO back from SWR 7. IRQs must be off
+; (the IRQ handler is above the span, but the copy pages bank 4 out).
 bbc_qs_restore_leaves
+	php
+	sei
+	lda #7
+	jsr page_bank
+	ldx #>QS_RESTORE_LEN
+	lda #>B7_PRISTINE
+	sta .rs+2
+	lda #>QS_OVL
+	sta .rd+2
+	ldy #0
+.rs	lda B7_PRISTINE & $ff00,y
+.rd	sta QS_OVL & $ff00,y
+	iny
+	bne .rs
+	inc .rs+2
+	inc .rd+2
+	dex
+	bne .rs
+	lda #SWR_CODE
+	jsr page_bank
+	plp
 	rts
+!if (QS_RESTORE_LEN & $ff) | (B7_PRISTINE & $ff) | (QS_OVL & $ff) {
+	!error "quicksave restore copies whole pages"
+}
+
+; --- MOS calls -------------------------------------------------------------------
+; The game owns ZP $00-$EF, $0400-$0CFF, HAZEL, IRQ1V and the VIAs. Boot left the
+; MOS copies of the memory in SWR 7 (B7_SWAP_*) and its hardware state at
+; B7_MOS_HW. mos_swap exchanges the two memory sets in place, so the same call
+; enters and leaves. IRQs off throughout; no ZP used here.
+mos_swap
+	lda #7
+	jsr page_bank
+	ldx #0
+-	lda $00,x
+	ldy B7_SWAP_ZP,x
+	sta B7_SWAP_ZP,x
+	tya
+	sta $00,x
+	inx
+	cpx #$f0
+	bne -
+	lda #$04
+	ldx #>B7_SWAP_LO
+	ldy #9
+	jsr .xpages
+	lda #$c0
+	ldx #>B7_SWAP_HZ
+	ldy #32
+	jsr .xpages
+	lda #SWR_CODE
+	jmp page_bank
+; Exchange Y pages at A<<8 with X<<8 (bank 7 paged).
+.xpages
+	sta .xa+2
+	sta .xa2+2
+	stx .xb+2
+	stx .xb2+2
+	sty .xn
+.xp	ldx #0
+.xa	lda $ff00,x
+	pha
+.xb	lda $ff00,x
+.xa2	sta $ff00,x
+	pla
+.xb2	sta $ff00,x
+	inx
+	bne .xa
+	inc .xa+2
+	inc .xa2+2
+	inc .xb+2
+	inc .xb2+2
+	dec .xn
+	bne .xp
+	rts
+.xn	!byte 0
+
+mos_rom	!byte 0				; MOS paged-ROM number at takeover
+
+; Hand the machine back to the MOS (IRQs on on return).
+mos_enter
+	sei
+	jsr mos_swap
+	lda #7
+	jsr page_bank
+	lda #$7f
+	sta SV_IER
+	sta UV_IER
+	lda B7_MOS_HW+MHW_IRQ1V
+	sta IRQ1V
+	lda B7_MOS_HW+MHW_IRQ1V+1
+	sta IRQ1V+1
+	lda B7_MOS_HW+MHW_UV_ACR
+	sta UV_ACR
+	lda B7_MOS_HW+MHW_SV_DDRA
+	sta SV_DDRA
+	lda B7_MOS_HW+MHW_SV_IER
+	ora #$80
+	sta SV_IER
+	lda B7_MOS_HW+MHW_UV_IER
+	ora #$80
+	sta UV_IER
+	lda B7_MOS_HW+MHW_ROMSEL
+	sta mos_rom
+	lda B7_MOS_HW+MHW_ACCCON
+	and #$7f
+	ora #ACC_D			; keep showing the (blanked) shadow screen
+	sta ACCCON
+	lda #$0b			; keyboard auto-scan on
+	sta SV_ORB
+	lda mos_rom
+	jsr page_bank
+	cli
+	rts
+
+; Take the machine back (IRQs off on return; the caller re-enables via a8_nmi_on).
+mos_leave
+	sei
+	lda #$7f
+	sta SV_IER
+	sta UV_IER
+	sta SV_IFR
+	sta UV_IFR
+	lda #ACC_PLAY
+	sta ACCCON
+	jsr mos_swap			; pages bank 4 on exit
+	lda #<bbc_irq
+	sta IRQ1V
+	lda #>bbc_irq
+	sta IRQ1V+1
+	lda #$40
+	sta UV_ACR
+	lda #$7f
+	sta SV_DDRA
+	lda #$03			; keyboard auto-scan off
+	sta SV_ORB
+	rts
+
+; --- quicksave slot over OSFILE ---------------------------------------------------
+; A = OP_READ ($52) / OP_WRITE ($57), X/Y = slot buffer (QSO_BYTES). C=1 on any
+; MOS error (no disc, read-only, not found): BRKV catches it and unwinds.
+QSO_BYTES_BBC	= 640
+qio_op		!byte 0
+qio_sp		!byte 0
+qio_name	!text "QSLOT", 13
+qio_blk
+qio_bname	!word qio_name
+qio_load	!word 0, $ffff
+qio_exec	!word 0, $ffff
+qio_start	!word 0, $ffff
+qio_end		!word 0, $ffff
+
+bbc_qso_io
+	sta qio_op
+	stx qio_load
+	stx qio_exec
+	stx qio_start
+	sty qio_load+1
+	sty qio_exec+1
+	sty qio_start+1
+	clc
+	txa
+	adc #<QSO_BYTES_BBC
+	sta qio_end
+	tya
+	adc #>QSO_BYTES_BBC
+	sta qio_end+1
+	jsr mos_enter
+	lda BRKV
+	sta qio_brkv
+	lda BRKV+1
+	sta qio_brkv+1
+	lda #<qio_brk
+	sta BRKV
+	lda #>qio_brk
+	sta BRKV+1
+	tsx
+	stx qio_sp
+	ldx #<qio_blk
+	ldy #>qio_blk
+	lda qio_op
+	cmp #$57
+	beq .save
+	lda #0
+	sta qio_exec			; exec lo 0: load at qio_load
+	lda #$ff
+	jsr OSFILE
+	jmp .ok
+.save
+	lda #0
+	jsr OSFILE
+.ok
+	clc
+.done
+	php
+	sei
+	lda qio_brkv
+	sta BRKV
+	lda qio_brkv+1
+	sta BRKV+1
+	jsr mos_leave
+	plp
+	rts
+qio_brk
+	ldx qio_sp
+	txs
+	sec
+	jmp .done
+qio_brkv	!word 0

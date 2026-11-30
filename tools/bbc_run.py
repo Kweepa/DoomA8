@@ -70,6 +70,50 @@ def data_dir(printer_file: Path) -> Path:
     return CACHE
 
 
+WRITE_PROTECT_0 = 40064  # BeebEm 4.23 menu command "Write Protect 0" (Disc menu)
+
+
+def unprotect_drive0(pid: int, timeout: float = 10.0) -> bool:
+    """Clear BeebEm's write protect on drive 0 (it protects command-line discs
+    whatever WriteProtectOnLoad says), so quicksave can write QSLOT."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def enum(hwnd, _):
+        p = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+        if p.value == pid and user32.IsWindowVisible(hwnd) and user32.GetMenu(hwnd):
+            found.append(hwnd)
+        return True
+
+    # BeebEm sets the protect when it mounts the disc, a moment after the window
+    # appears, so keep clearing it until it has stayed clear for a while.
+    t0 = time.monotonic()
+    clear_since = None
+    while time.monotonic() - t0 < timeout:
+        found.clear()
+        user32.EnumWindows(enum, 0)
+        if found:
+            hwnd = found[0]
+            state = user32.GetMenuState(user32.GetMenu(hwnd), WRITE_PROTECT_0, 0)  # MF_BYCOMMAND
+            if state == 0xFFFFFFFF:
+                return False
+            if state & 0x8:  # MF_CHECKED
+                user32.PostMessageW(hwnd, 0x0111, WRITE_PROTECT_0, 0)  # WM_COMMAND
+                clear_since = None
+            elif clear_since is None:
+                clear_since = time.monotonic()
+            elif time.monotonic() - clear_since > 3.0:
+                return True
+        time.sleep(0.25)
+    return False
+
+
 def parse_spec(spec: str) -> tuple[Path, int]:
     p, _, a = spec.partition("@")
     return Path(p), int(a, 16) if a else 0x1100
@@ -136,7 +180,10 @@ def main() -> int:
             print(f"{img} missing - run build-bbc.bat first", file=sys.stderr)
             return 1
         data = data_dir(Path(tempfile.gettempdir()) / "da8m_bbc_printer.txt")
-        subprocess.Popen([str(BEEBEM), "-CustomData", str(data), str(data), str(img)], cwd=str(BEEBEM.parent))
+        proc = subprocess.Popen([str(BEEBEM), "-CustomData", str(data), str(data), str(img)],
+                                cwd=str(BEEBEM.parent))
+        if not unprotect_drive0(proc.pid):
+            print("note: drive 0 is write-protected (BeebEm Disc menu) - quicksave needs it off")
         return 0
     if not a.boot or not a.result:
         ap.error("--boot and --result are required (or --play)")

@@ -297,7 +297,9 @@ qso_io
 	clc
 .io_rts
 } else {
-	jsr bbc_qso_io				; OSFILE load/save of the slot
+	ldx #<qso_buf
+	ldy #>qso_buf
+	jsr bbc_qso_io				; A = op, X/Y = slot: OSFILE load/save
 }
 	rts
 

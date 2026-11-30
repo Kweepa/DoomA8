@@ -36,6 +36,25 @@ Disc: `!BOOT` (`bbcboot.asm` at `$7400`, `*OPT 4,2`), `DAT5`-`DAT7` (SWR 5-7: di
 | `bbcstubs.asm` | LO | not ported yet: `stamp_view`, SN76489 output |
 | `bbcboot.asm` | `$7400` | boot loader (MOS live) |
 
+## Quicksave and MOS calls (Phase 5)
+
+- Shift-S / Shift-L run the shared QSAVE overlay (`a8qsave.asm`, BBC `qsyms.asm` from
+  `genqsyms.py --bbc`). `bbc_qs_call` loads it from SWR to `QS_OVL` = `$0E00` over the first
+  `QS_RESTORE_LEN` (`$700`) bytes of LO, runs it, then copies that span back from the pristine
+  copy boot left at `B7_PRISTINE`. The span holds only pure code and read-only data: line
+  drawer, frame clear, sprite rects (`doombbc.asm` asserts its size).
+- The slot (640 B) goes to the DFS file `QSLOT` through OSFILE (`bbc_qso_io`). `mos_enter`
+  exchanges the game's ZP `$00-$EF`, `$0400-$0CFF` and all of HAZEL with the MOS copies in SWR 7
+  (`B7_SWAP_*`, captured by boot just before the takeover). It also restores IRQ1V, the VIA IER/ACR/DDRA,
+  ROMSEL and ACCCON from `B7_MOS_HW`, and turns keyboard auto-scan back on. `mos_leave` exchanges again,
+  so the MOS state carries over to the next call. A private BRKV turns any MOS/DFS error
+  into C=1 ("not found", "Disc read only").
+- BeebEm write-protects discs given on the command line. `run-bbc.bat` (`bbc_run.py --play`) clears
+  "Write Protect 0" through the menu command once the disc is mounted.
+- SWR 7 after boot: data `$8000-$8CFF`, pristine LO `$8D00`, ZP swap `$9400`, low-page swap
+  `$9500-$9DFF`, MOS hardware state `$9F00`, HAZEL swap `$A000-$BFFF`. Data is packed into
+  banks 5-7 by best fit.
+
 ## Harness
 
 - `tools/mkssd.py`: DFS `.ssd` writer/reader (`--list`, `--extract`).

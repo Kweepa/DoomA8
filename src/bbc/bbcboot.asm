@@ -12,7 +12,7 @@
 
 BOOT_BASE	= $7400
 STAGE		= $3000			; 16 KB, $3000-$6FFF
-HZ_HOLD		= $a000			; bank 7: HAZEL image until takeover
+HZ_HOLD		= B7_SWAP_HZ		; bank 7: HAZEL image until takeover, then the MOS copy
 START_LEVEL_BBC	= 1
 DIFFICULTY_BBC	= 1
 
@@ -64,12 +64,70 @@ boot
 	bne .job
 .jobs_done
 
-	; Take the machine: no MOS interrupts from here, HAZEL paged for good.
+	; Take the machine. First record what bbcload.asm mos_enter needs to hand it
+	; back: MOS hardware state, ZP $00-$EF and $0400-$0CFF (SWR 7), HAZEL by
+	; exchanging it with the held game image (bank 7 then holds the MOS copy).
 	sei
+	lda ROMSEL_CP
+	sta mhw+MHW_ROMSEL
+	lda SV_IER
+	sta mhw+MHW_SV_IER
+	lda UV_IER
+	sta mhw+MHW_UV_IER
+	lda UV_ACR
+	sta mhw+MHW_UV_ACR
+	lda SV_DDRA
+	sta mhw+MHW_SV_DDRA
+	lda ACCCON
+	sta mhw+MHW_ACCCON
+	lda IRQ1V
+	sta mhw+MHW_IRQ1V
+	lda IRQ1V+1
+	sta mhw+MHW_IRQ1V+1
+	lda BRKV
+	sta mhw+MHW_BRKV
+	lda BRKV+1
+	sta mhw+MHW_BRKV+1
 	lda #$7f
 	sta SV_IER
 	sta UV_IER
-	; Low BSS clean (MOS workspace until now), except EDATA $0701-$084F.
+	lda #ACC_Y
+	sta ACCCON
+	lda #7
+	sta ROMSEL_CP
+	sta ROMSEL
+	ldx #15
+-	lda mhw,x
+	sta B7_MOS_HW,x
+	dex
+	bpl -
+	ldx #0
+-	lda $00,x
+	sta B7_SWAP_ZP,x
+	inx
+	cpx #$f0
+	bne -
+	ldx #9				; $0400-$0CFF -> B7_SWAP_LO
+	ldy #0
+.lo	lda $0400,y
+	sta B7_SWAP_LO,y
+	iny
+	bne .lo
+	inc .lo+2
+	inc .lo+5
+	dex
+	bne .lo
+	ldx #>QS_RESTORE_LEN		; pristine LO span -> B7_PRISTINE
+	ldy #0
+.pr	lda QS_OVL,y
+	sta B7_PRISTINE,y
+	iny
+	bne .pr
+	inc .pr+2
+	inc .pr+5
+	dex
+	bne .pr
+	; Low BSS clean for the game, except EDATA $0701-$084F.
 	lda #0
 	tax
 -	sta $0400,x
@@ -82,19 +140,21 @@ boot
 	inx
 	cpx #$f6
 	bne -
-	lda #ACC_Y
-	sta ACCCON
-	lda #7
-	sta ROMSEL_CP
-	sta ROMSEL
+	; HAZEL <-> held game image.
 	ldy #0
 	ldx #32
 .hz	lda HZ_HOLD,y
-	sta $c000,y
+	pha
+.hz1	lda $c000,y
+.hz2	sta HZ_HOLD,y
+	pla
+.hz3	sta $c000,y
 	iny
 	bne .hz
 	inc .hz+2
-	inc .hz+5
+	inc .hz1+2
+	inc .hz2+2
+	inc .hz3+2
 	dex
 	bne .hz
 	lda #SWR_CODE
@@ -151,7 +211,7 @@ stage_copy
 jobs
 	+job n_dat5, STAGE, 5, $80, 64
 	+job n_dat6, STAGE, 6, $80, 64
-	+job n_dat7, STAGE, 7, $80, 32
+	+job n_dat7, STAGE, 7, $80, >(B7_DATA_END-$8000)
 	+job n_hzl, STAGE, 7, >HZ_HOLD, 32
 	+job n_gsw, STAGE, SWR_CODE, $80, 64
 	+job n_gmn, $3600, 0, 0, 0
@@ -178,6 +238,7 @@ job_i		!byte 0
 cp_bank		!byte 0
 cp_dst_hi	!byte 0
 cp_pages	!byte 0
+mhw		!fill 16, 0
 boot_end
 !if boot_end > $7c00 {
 	!error "boot runs into the MODE 7 screen"

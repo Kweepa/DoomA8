@@ -40,7 +40,7 @@ DOS = ["poss", "baron", "pinky", "imp"]
 AI_LINK = 0xE000
 LOCODE = 0x0E00
 SWR_DIR = 0x8000
-BANK7_DATA_END = 0xA000  # bank 7 $A000-$BFFF holds the HAZEL image at boot
+BANK7_DATA_END = 0x8D00  # bbcmem.asm B7_DATA_END: quicksave / MOS-call areas above
 DATA_BANKS = [(5, 0xC000), (6, 0xC000), (7, BANK7_DATA_END)]
 HZ_TABLES = {  # mem.asm / bbcmem.asm placements, checked against game.lbl
     "sqlo": 0xC000, "ALOGHI": 0xC800, "LOGTAB": 0xC900, "SINTAB": 0xCA00,
@@ -258,6 +258,7 @@ def data_banks(lab: dict[str, int]) -> tuple[list[bytes], list[str]]:
         files.append((f"E1M{i}", 1, payload(OUT / "maps" / f"e1m{i}.prg")))
     for dos in DOS:
         files.append((dos.upper(), 0, payload(EN_OUT / f"{dos}.prg")))
+    files.append(("QSAVE", 0, (OUT / "qsave.bin").read_bytes()))
     prefix = (OUT / "prefix.bin").read_bytes()
     if len(prefix) != lab["LEVEL_PREFIX"]:
         sys.exit(f"prefix.bin {len(prefix)} B != LEVEL_PREFIX {lab['LEVEL_PREFIX']}")
@@ -267,15 +268,23 @@ def data_banks(lab: dict[str, int]) -> tuple[list[bytes], list[str]]:
     cursor[5] = SWR_DIR + 16 + 16 * len(files)
     report: list[str] = []
 
-    def place(n: int) -> tuple[int, int]:
-        for b, top in DATA_BANKS:
-            if cursor[b] + n <= top:
-                a = cursor[b]
-                cursor[b] += n
-                return b, a
-        sys.exit(f"SWR data banks full placing {n} bytes")
+    tops = dict(DATA_BANKS)
 
-    pb, pa = place(len(prefix))
+    def place(n: int) -> tuple[int, int]:
+        """Best fit: the bank with the least room that still takes n bytes."""
+        fits = [b for b, top in DATA_BANKS if cursor[b] + n <= top]
+        if not fits:
+            sys.exit(f"SWR data banks full placing {n} bytes")
+        b = min(fits, key=lambda k: tops[k] - cursor[k])
+        a = cursor[b]
+        cursor[b] += n
+        return b, a
+
+    # Largest first, so the small files fill the gaps.
+    where: dict[str, tuple[int, int]] = {}
+    for name, _, data in sorted([("\0PREFIX", 0, prefix), *files], key=lambda f: -len(f[2])):
+        where[name] = place(len(data))
+    pb, pa = where["\0PREFIX"]
     banks[pb][pa - 0x8000: pa - 0x8000 + len(prefix)] = prefix
     report.append(f"  PREFIX  bank {pb} ${pa:04X} {len(prefix):5}")
     d = banks[5]
@@ -284,7 +293,7 @@ def data_banks(lab: dict[str, int]) -> tuple[list[bytes], list[str]]:
     d[5] = pb
     struct.pack_into("<HH", d, 6, pa, len(prefix))
     for i, (name, flags, data) in enumerate(files):
-        b, a = place(len(data))
+        b, a = where[name]
         banks[b][a - 0x8000: a - 0x8000 + len(data)] = data
         e = 16 + 16 * i
         d[e:e + 8] = name.encode("ascii").ljust(8, b"\0")
@@ -295,6 +304,19 @@ def data_banks(lab: dict[str, int]) -> tuple[list[bytes], list[str]]:
     for b, top in DATA_BANKS:
         report.append(f"  bank {b}: {cursor[b] - 0x8000} / {top - 0x8000} used")
     return [bytes(banks[b]) for b, _ in DATA_BANKS], report
+
+
+def build_qsave(lab: dict[str, int]) -> None:
+    """QSAVE overlay for QS_OVL (a8qsave.asm, BBC qsyms); must fit the LO restore span."""
+    if lab.get("B7_DATA_END") != BANK7_DATA_END:
+        sys.exit(f"B7_DATA_END ${lab.get('B7_DATA_END', 0):04X} != build_bbc BANK7_DATA_END ${BANK7_DATA_END:04X}")
+    tool("genqsyms.py", "--bbc", "--labels", str(OUT / "game.lbl"), "--out", str(OUT / "qsyms.asm"))
+    acme("a8qsave.asm", OUT / "qsave.bin", OUT / "qsave.lbl")
+    ql = labels(OUT / "qsave.lbl")
+    end = ql["qso_buf"] + 640
+    if end > lab["BBC_QS_END"]:
+        sys.exit(f"QSAVE overlay + slot ends ${end:04X}, past BBC_QS_END ${lab['BBC_QS_END']:04X}")
+    print(f"QSAVE ${lab['QS_OVL']:04X}-${end:04X} (span to ${lab['BBC_QS_END']:04X})")
 
 
 def gate(lab: dict[str, int]) -> list[str]:
@@ -346,6 +368,7 @@ def main() -> int:
     gmn = segment(lab, game, "seg_main", "seg_main")
     gsw = segment(lab, game, "seg_swr", "phys_swr")
     hzl = hazel_image(lab, game)
+    build_qsave(lab)
     banks, report = data_banks(lab)
     acme("bbc/bbcboot.asm", OUT / "boot.bin", OUT / "boot.lbl")
     boot = (OUT / "boot.bin").read_bytes()
