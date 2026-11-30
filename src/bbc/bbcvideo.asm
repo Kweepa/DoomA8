@@ -16,6 +16,7 @@ VP_A		= BUF_A + HUD_ROWS*ROWB + VP_GUTTER
 VP_B		= BUF_B + HUD_ROWS*ROWB + VP_GUTTER
 VP_BYTES	= 24*8			; one viewport character row, gutters excluded
 PAPER_FILL	= $0f			; all four pixels %01
+BMP_DRAW_W	= 24			; viewport byte columns (a8stamp.asm stamp_anchor clamp)
 
 !if BUF_END > $7000 {
 	!error "screen buffers past $7000"
@@ -73,6 +74,7 @@ init_vic
 	dex
 	bpl -
 	jsr clear_buffers
+	jsr hud_invalidate
 	lda #$ff
 	sta palette_room
 	jmp set_draw_ptrs
@@ -97,8 +99,10 @@ set_draw_ptrs
 	bpl -
 	rts
 
-; show_buf is the publish; the vsync IRQ loads R12/R13 from it.
+; show_buf is the publish; the vsync IRQ loads R12/R13 from it. The HUD text
+; changed this frame goes out first (hud.asm writes HUD_SCR during update).
 apply_show
+	jsr hud_flush
 	lda frame_flag
 	sta pub_ff
 	rts
@@ -147,10 +151,12 @@ bbc_blank_screen
 	sta CRTC_D
 	rts
 
+; Entering card: hud_enter_rows wrote rows 0-1. Viewport and lower HUD bands go
+; black (A8 shows only those two rows through enter_dl).
 bbc_enter_view
 	lda #1
 	sta view_hide
-	rts
+	jmp hud_flush
 
 bbc_game_view
 	lda #0

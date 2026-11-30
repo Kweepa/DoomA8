@@ -167,7 +167,7 @@ n_gsw	!text "GSW", 13
 n_gmn	!text "GMN", 13
 n_glo	!text "GLO", 13
 n_edata	!text "EDATA", 13
-msg	!text 22, 7, "DOOM BBC loading", 13, 10, 0
+msg	!text 22, 7, "Init DOOM refresh daemon...", 13, 10, 0
 
 osf_blk
 osf_name	!word 0

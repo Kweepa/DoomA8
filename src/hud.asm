@@ -856,7 +856,7 @@ th_name_hi
 	!byte >thn_soul, >thn_suit, >thn_lamp, >thn_barrel
 
 ; ASCII (UI charset), not PETSCII
-hud_str_title	!text "DoomA8",0
+hud_str_title	!text "DoomBBC",0
 hud_str_entering	!text "entering",0
 hud_str_health	!text "health",0
 hud_str_armour	!text "armour",0

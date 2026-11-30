@@ -42,6 +42,8 @@ pal_band1
 	!for i, 8, 15 { +pe i, HUD_INK1 }
 pal_band2
 	!for i, 8, 15 { +pe i, HUD_INK2 }
+pal_band_off
+	!for i, 8, 15 { +pe i, BBC_BLACK }
 ; MODE 5 index -> logical colour: bit 3 = hi, bit 1 = lo.
 pal_lc		!for i, 0, 15 { !byte ((i >> 2) & 2) | ((i >> 1) & 1) }
 
@@ -89,6 +91,10 @@ init_irq
 	sta UV_IFR
 	lda #$40
 	sta UV_ACR				; T1 free-run, PB7 off
+	lda #$7f
+	sta SV_DDRA				; PA0-6 key number out, PA7 key in
+	lda #$03
+	sta SV_ORB				; addressable latch 3 = 0: keyboard auto-scan off
 	lda #<bbc_irq
 	sta IRQ1V
 	lda #>bbc_irq
@@ -234,7 +240,15 @@ bbc_hop
 	lda #>D2
 	sta UV_T1LH
 	ldx #7
+	lda view_hide
+	bne .h0off
 -	lda pal_band1,x
+	sta ULA_PAL
+	dex
+	bpl -
+	rts
+.h0off
+-	lda pal_band_off,x
 	sta ULA_PAL
 	dex
 	bpl -
@@ -245,6 +259,8 @@ bbc_hop
 	sta UV_T1LL
 	sta UV_T1LH
 	ldx #7
+	lda view_hide
+	bne .h0off
 -	lda pal_band2,x
 	sta ULA_PAL
 	dex
@@ -261,13 +277,137 @@ bbc_hop
 	bpl -
 	rts
 
-; Keyboard / joystick / mouse: Phase 3.
-bbc_input
+; --- keyboard (direct matrix scan; auto-scan off in init_irq) -------------
+; Internal key numbers. Moves feed the A8 hold-ms accumulators (in_fwd + Y), as
+; a8_stick does for the stick: Y = 0 fwd, 2 back, 4 strafe L, 6 strafe R, 8 turn L,
+; 10 turn R.
+BK_SHIFT	= $00
+BK_UP		= $39
+BK_DOWN	= $29
+BK_LEFT	= $19
+BK_RIGHT	= $79
+BK_Z		= $61
+BK_X		= $42
+BK_SPACE	= $62
+BK_RETURN	= $49
+BK_S		= $51
+BK_L		= $56
+BK_1		= $30
+BK_2		= $31
+BK_3		= $11
+BK_4		= $12
+BK_5		= $13
+
+; X = key number. C=1 if down. Clobbers A.
+key_test
+	stx SV_ORA_NH
+	lda SV_ORA_NH
+	asl
 	rts
 
-; C=1: no key down. C=0: A = internal key number (cheats.asm).
+move_keys	!byte BK_UP, BK_DOWN, BK_Z, BK_X, BK_LEFT, BK_RIGHT
+move_ofs	!byte 0, 2, 4, 6, 8, 10
+kb_i		!byte 0
+
+bbc_input
+	ldy #0
+	sty kb_i
+.mv	ldy kb_i
+	ldx move_keys,y
+	jsr key_test
+	bcc +
+	lda move_ofs,y
+	tay
+	jsr irq_add_ms
++	inc kb_i
+	lda kb_i
+	cmp #6
+	bne .mv
+	ldx #BK_SPACE
+	jsr key_test
+	bcs .fire
+	ldx #BK_RETURN
+	jsr key_test
+	bcc .nofire
+.fire
+	lda #1
+	sta in_fire
+.nofire
+	; a8_keys: key 1 once per press; 2-5 while held; Shift-S / Shift-L once.
+	ldx #BK_1
+	jsr key_test
+	bcc .k2
+	lda wpn1_held
+	bne .kany
+	lda #1
+	sta wpn1_held
+	sta in_wpn_1
+	rts
+.k2	ldx #BK_2
+	jsr key_test
+	bcc .k3
+	lda #1
+	sta in_wpn_pist
+	rts
+.k3	ldx #BK_3
+	jsr key_test
+	bcc .k4
+	lda #1
+	sta in_wpn_shot
+	rts
+.k4	ldx #BK_4
+	jsr key_test
+	bcc .k5
+	lda #1
+	sta in_wpn_chain
+	rts
+.k5	ldx #BK_5
+	jsr key_test
+	bcc .ks
+	lda #1
+	sta in_wpn_rkt
+	rts
+.ks	ldy #0
+	ldx #BK_S
+	jsr key_test
+	bcs .kq
+	iny
+	ldx #BK_L
+	jsr key_test
+	bcc .knone
+.kq	ldx #BK_SHIFT
+	jsr key_test
+	bcc .kany
+	lda qk_held
+	bne .kany
+	lda #1
+	sta qk_held
+	sta in_qsave,y
+.kany
+	rts
+.knone
+	lda #0
+	sta qk_held
+	sta wpn1_held
+	rts
+
+; Cheats sample "the key that is down" (A8 KBCODE). Cheat alphabet only, so held
+; movement keys don't mask it. C=1: none. C=0: A = internal key number.
+cheat_scan	!byte $25, $32, $10, $46, $43, $41, $65, $37	; I D Q K F A M P
+		!byte $30, $31, $11, $12, $13, $34, $24, $15, $26	; 1..9
+CHEAT_SCAN_N	= * - cheat_scan
 bbc_cheat_key
+	ldy #0
+-	ldx cheat_scan,y
+	jsr key_test
+	bcs +
+	iny
+	cpy #CHEAT_SCAN_N
+	bne -
 	sec
+	rts
++	txa
+	clc
 	rts
 
 ; Internal key numbers (spike_keys: D $32, F $43, A $41, 1 $30 confirmed).

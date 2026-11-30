@@ -90,6 +90,62 @@ def payload(prg: Path) -> bytes:
     return prg.read_bytes()[2:]
 
 
+SPRITE_FILES = ["weapon_spr.asm", "splat_spr.asm", "enemy_muzzle.asm"]
+
+
+def a8_to_mode5(b: int) -> int:
+    """A8 mode E byte (pixel p = bits 7-2p, 6-2p) -> MODE 5 (pixel p = bits 7-p, 3-p)."""
+    out = 0
+    for p in range(4):
+        hi = (b >> (7 - 2 * p)) & 1
+        lo = (b >> (6 - 2 * p)) & 1
+        out |= hi << (7 - p) | lo << (3 - p)
+    return out
+
+
+def convert_sprites() -> None:
+    """build/bbc copies of the A8 sprite rects with MODE 5 bit order.
+
+    A rect is a run of hex !byte lines after a label: x_byte, y, w, h, then w*h
+    bytes. Only runs whose length matches their own header are converted; pointer
+    tables and anything else pass through untouched. ACME finds these first (cwd).
+    """
+    hexline = re.compile(r"^\t!byte\s+(\$[0-9a-fA-F]{2}(?:\s*,\s*\$[0-9a-fA-F]{2})*)\s*$")
+    for name in SPRITE_FILES:
+        lines = (SRC / name).read_text(encoding="utf-8").splitlines()
+        out = list(lines)
+        i = 0
+        nrect = 0
+        while i < len(lines):
+            j = i
+            data: list[int] = []
+            while j < len(lines) and (m := hexline.match(lines[j])):
+                data += [int(v.strip()[1:], 16) for v in m.group(1).split(",")]
+                j += 1
+            if j > i:
+                if len(data) >= 4 and len(data) == 4 + data[2] * data[3]:
+                    conv = data[:4] + [a8_to_mode5(b) for b in data[4:]]
+                    k = 0
+                    for ln in range(i, j):
+                        n = len(hexline.match(lines[ln]).group(1).split(","))
+                        out[ln] = "\t!byte " + ",".join(f"${v:02x}" for v in conv[k:k + n])
+                        k += n
+                    nrect += 1
+                i = j
+            else:
+                i += 1
+        if nrect == 0:
+            sys.exit(f"{name}: no sprite rects found")
+        text = "; BBC MODE 5 bit order (tools/build_bbc.py convert_sprites)\n" + "\n".join(out) + "\n"
+        (OUT / name).write_text(text, encoding="utf-8")
+
+
+def font_bin() -> None:
+    """UI font glyphs 32..127 (A8 mode 2 bytes = MODE 4 cells) for bbchud.asm."""
+    fnt = payload(ROOT / "fnt.prg")
+    (OUT / "bbcfont.bin").write_bytes(fnt[32 * 8:128 * 8])
+
+
 def seed_includes() -> None:
     """First build: start from the A8 generated includes (rewritten below)."""
     for src, dst in (("ai_game_syms.asm", "ai_game_syms.asm"), ("enemy_sizes.asm", "enemy_sizes.asm"),
@@ -256,6 +312,8 @@ def main() -> int:
         subprocess.run([sys.executable, str(TOOLS / "build.py")], cwd=ROOT, check=True)
     OUT.mkdir(parents=True, exist_ok=True)
     tool("genbbclinebodies.py")
+    convert_sprites()
+    font_bin()
     seed_includes()
     acme("overlay.asm", OUT / "overlay.bin", OUT / "overlay.lbl")
     build_ai_banks()

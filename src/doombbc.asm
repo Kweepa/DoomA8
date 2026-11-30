@@ -46,6 +46,10 @@ mod_vic
 mod_line
 !source "bbc/bbcline.asm"
 !source "bbc/bbcleaves.asm"
+mod_hud_flush
+!source "bbc/bbchud.asm"
+mod_stamp
+!source "a8stamp.asm"
 mod_loader_glue
 !source "bbc/bbcload.asm"
 !source "bbc/bbcstubs.asm"
