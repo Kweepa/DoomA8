@@ -78,15 +78,17 @@ change waits forever for a vsync).
 - Screen: one buffer in main RAM (`BM_FB` `$5000`), CRTC start `$0A00`. Rows 0-6 MODE 5 (logo), rows 7-24
   MODE 4 (text). Text is the A8 40x19 matrix (`BM_SCR` `$4800`); `bm_flush` redraws changed cells as 8-byte
   glyphs every frame.
-- Colour: per-text-row paper/ink in `bm_row_p` / `bm_row_i` (set by `a8_note_col`, A8 colour indices mapped by
-  `bm_c64map`), applied by a T1 free-run hop chain, one hop per row, MODE 4 from row 7. The logo uses one fixed
-  palette (`bm_logo_pal`: red / yellow / white). The A8 sets 4 colours per scanline, which MODE 5 cannot.
-- Logo and skull data are generated at build time (`build_bbc.py menu_data`): `menu_title_data` through the
-  mode-E -> MODE 5 bit permutation; the skull is the bone layers (0-2) minus layer 3 of the C64-format cursor
-  sprites, 24x21 1 bpp, drawn pixel-exact after each flush.
+- Colour: per text row ink (and paper, on text screens) in `bm_row_i` / `bm_row_p`, set by `a8_note_col` and applied by a
+  T1 hop chain, one hop per row, landing on the last line of the previous row. Menus keep a black paper and
+  only change the ink (8 palette writes: the highlighted row is white); the A8 box and hint-bar papers map to black
+  (`bm_paper_map`). Text screens keep their paper (the yellow story panel), which costs all 16 writes, unrolled from
+  per-colour tables so they finish within one scanline. (In 2-colour modes the low palette index bits come from
+  neighbouring pixels, so all 8 entries of a logical colour are needed. Writing only entries 0 and 15 garbles text.)
+  The logo uses one fixed palette (`bm_logo_pal`: red / yellow / white); the A8 sets 4 colours per scanline.
+- Cursor: 8x8 skull glyphs (font codes 96 / 97, blink frames) in the text matrix on both sides of the selected row,
+  at `cursor_col+2` and mirrored about the screen centre. Cells holding text are left alone.
 - Keys: cursors, Return/Space, Escape. Quit does `*BASIC`. The hint bar is text only (no key sprites).
-- Known: BeebEm shows ragged edges where the palette changes between rows (the 16 palette writes take
-  longer than a scanline). Menu music (`bbcmusic.asm`) is an empty stub; joystick/AMX input is Phase 8.
+- Known: slightly dotted panel edges on text screens where the paper changes. Menu music (`bbcmusic.asm`) is an empty stub; joystick/AMX input is Phase 8.
 - Debugging recipe that found most of the bugs: run the assembled menu in py65 from a RAM image captured at
   the `$0E00` breakpoint (`file w 0 32768 f` through BeebEm's debugger, driven by script), and compare.
 

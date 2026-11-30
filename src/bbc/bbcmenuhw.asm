@@ -6,7 +6,6 @@
 !source "bbc/bbchw.asm"
 !source "menu_title.asm"
 !source "uifont_data.asm"
-!source "menu_cursor.asm"		; bm_skull (build_bbc.py)
 !zone bbcmenuhw
 
 BM_SCR		= $4800			; A8_SCR: 19 rows x 40 font indices
@@ -26,6 +25,7 @@ VS_TO_DISP	= 64
 VS_LAT		= 3*64
 D0		= (VS_TO_DISP + A8_TEXT0*8 + 3)*64 - VS_LAT	; first hop: mid row 7
 D1		= 8*64 - 2					; then one hop per 8 lines
+D1A		= 4*64 - 2					; hop 1 lands on the last line of row 7, ahead of each row
 
 bm_vbi		!byte 0
 bm_hop		!byte 0
@@ -43,6 +43,11 @@ bm_logo_pal	!byte BBC_BLACK, BBC_RED, BBC_YELLOW, BBC_WHITE
 ; A8 colour index (a8_c64pal order) -> BBC colour.
 bm_c64map	!byte BBC_BLACK, BBC_WHITE, BBC_RED, BBC_CYAN, BBC_MAGENTA, BBC_GREEN, BBC_BLUE, BBC_YELLOW
 		!byte BBC_RED, BBC_BLUE, BBC_RED, BBC_BLACK, BBC_WHITE, BBC_GREEN, BBC_CYAN, BBC_WHITE
+
+; Paper per A8 colour: menu box (9), hint bar (8) and light red stay black; the story panel
+; (7, yellow) and black surround (0) keep theirs.
+bm_paper_map	!byte BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_YELLOW
+		!byte BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK
 
 set_video_ms
 	lda #20
@@ -168,9 +173,9 @@ bm_irq
 	sta UV_T1CL
 	lda #>D0
 	sta UV_T1CH
-	lda #<D1
+	lda #<D1A
 	sta UV_T1LL
-	lda #>D1
+	lda #>D1A
 	sta UV_T1LH
 	lda #$c0
 	sta UV_IER
@@ -203,14 +208,18 @@ bm_irq
 .t1
 	lda UV_IFR
 	and #$40
-	beq .out
+	bne .t1go
+	jmp .out
+.t1go
 	lda UV_T1CL
 	ldx bm_hop
 	inc bm_hop
 	cpx #0
 	bne .row
-	lda #ULA_MODE4
-	sta ULA_CTL
+	lda #<D1				; normal period from hop 1 on
+	sta UV_T1LL
+	lda #>D1
+	sta UV_T1LH
 .row
 	lda bm_hop
 	clc
@@ -222,42 +231,43 @@ bm_irq
 	sta UV_IER			; chain done
 	jmp .out
 .rowok
+	lda bm_row_i,x
+	cmp bm_cur_i
+	bne .set
 	lda bm_row_p,x
 	cmp bm_cur_p
 	bne .set
-	lda bm_row_i,x
-	cmp bm_cur_i
-	beq .out
+	jmp .out
 .set
-	lda bm_row_p,x
-	sta bm_cur_p
 	lda bm_row_i,x
 	sta bm_cur_i
-	ldy #0
--	lda bm_cur_p
-	eor #7
-	sta bm_it
-	tya
 	asl
 	asl
 	asl
-	asl
-	ora bm_it
-	sta ULA_PAL			; index y (0-7): logical 0 = paper
-	lda bm_cur_i
-	eor #7
-	sta bm_it
-	tya
-	ora #8
+	sta bm_wi			; ink colour * 8 into bm_pali
+	lda bm_row_p,x
+	cmp bm_cur_p
+	beq .inkonly			; menus: paper stays black, only the ink changes (8 writes)
+	sta bm_cur_p
 	asl
 	asl
 	asl
-	asl
-	ora bm_it
-	sta ULA_PAL			; index y+8: logical 1 = ink
-	iny
-	cpy #8
-	bcc -
+	tay				; paper colour * 8 into bm_palp (text screens, first hop)
+!for k, 0, 7 {
+	lda bm_palp+k,y
+	sta ULA_PAL
+}
+.inkonly
+	ldx bm_wi
+!for k, 0, 7 {
+	lda bm_pali+k,x
+	sta ULA_PAL
+}
+	lda bm_hop
+	cmp #1
+	bne .out
+	lda #ULA_MODE4			; after the palette, so no half-switched line
+	sta ULA_CTL
 .out
 	pla
 	tay
@@ -266,9 +276,13 @@ bm_irq
 	lda $fc
 	rti
 bm_it	!byte 0
+bm_wi	!byte 0
 ; MODE 5 palette index -> logical colour (bit 3 = hi, bit 1 = lo)
 bm_lcol		!for i, 0, 15 { !byte ((i >> 2) & 2) | ((i >> 1) & 1) }
 
+; MODE 4 palette bytes per colour c: index<<4 | (c EOR 7). Paper = entries 0-7, ink = 8-15.
+bm_palp	!for c, 0, 7 { !for y, 0, 7 { !byte (y<<4) | (c XOR 7) } }
+bm_pali	!for c, 0, 7 { !for y, 0, 7 { !byte ((y|8)<<4) | (c XOR 7) } }
 bm_t	!byte 0
 bm_cnt	!byte 0
 
@@ -341,7 +355,7 @@ a8_note_col
 	pha
 	and #$0f
 	tay
-	lda bm_c64map,y
+	lda bm_paper_map,y
 	sta bm_row_p,x
 	pla
 	lsr
@@ -560,6 +574,21 @@ bm_fc	!byte 0
 
 ; A = font index, cell (bm_fr, bm_fc). Preserves nothing but bm_fc/bm_fr/bm_sl..bm_dh.
 bm_glyph
+	cmp #BM_SKULL0
+	bcc .font
+	sec
+	sbc #BM_SKULL0
+	asl
+	asl
+	asl
+	clc
+	adc #<bm_skull8
+	sta .gs+1
+	lda #>bm_skull8
+	adc #0
+	sta .gs+2
+	jmp .cell
+.font
 	sta bm_g
 	lda #0
 	sta bm_g+1
@@ -577,6 +606,7 @@ bm_glyph
 	adc #>MENU_FONT_B
 	sta .gs+2
 	; cell address = BM_FB + (row+A8_TEXT0)*320 + col*8
+.cell
 	lda bm_fr
 	clc
 	adc #A8_TEXT0
@@ -585,16 +615,22 @@ bm_glyph
 	sta .gd+1
 	lda bm_rowhi,x
 	sta .gd+2
+	lda #0
+	sta bm_g+1
 	lda bm_fc
 	asl
+	rol bm_g+1
 	asl
+	rol bm_g+1
 	asl
+	rol bm_g+1			; col*8 is 16-bit: columns 32+ carry
 	clc
 	adc .gd+1
 	sta .gd+1
-	bcc +
-	inc .gd+2
-+	ldx #7
+	lda .gd+2
+	adc bm_g+1
+	sta .gd+2
+	ldx #7
 .gs	lda $ffff,x
 .gd	sta $ffff,x
 	dex
@@ -604,141 +640,103 @@ bm_g	!word 0
 bm_rowlo	!for r, 0, 24 { !byte <(BM_FB + r*320) }
 bm_rowhi	!for r, 0, 24 { !byte >(BM_FB + r*320) }
 
-; Cursor skull: 24x21 1bpp (bm_skull, 64 bytes per frame) at pixel row cursor_row*8-6,
-; cells cursor_col..+2. Redrawn every frame after the flush (cells under it are
-; invalidated first, so the old image is replaced by clean text).
+; Cursor: an 8x8 skull glyph (font slots 96 / 97, blink frames) in the text matrix on each side of
+; the selected row: left at cursor_col+2 (the gap column before the text), right mirrored about the
+; screen centre. It is ordinary matrix content, so the flush draws it and any redraw erases it.
+BM_SKULL0	= 96
 a8_stamp_cursor
 	rts
 
-bm_ocol		!byte 0
-bm_ocy		!byte 0
-bm_cy		!byte 0
-bm_cl		!byte 0
+bm_cur_row	!byte 0
+bm_cur_l	!byte 0
+bm_cur_r	!byte 0
 
-; Invalidate the text cells the skull covered, so bm_flush redraws them.
-bm_cur_invalidate
-	lda bm_cur_on
-	beq .x
-	lda bm_ocy
-	lsr
-	lsr
-	lsr
-	sta bm_t
-	lda #4				; 21 lines starting mid-row touch up to 4 rows
-	sta bm_cnt
-.r
-	lda bm_t
-	cmp #A8_TEXT0
-	bcc .nr
-	cmp #A8_ROWS
-	bcs .nr
-	jsr bm_scr_row2			; BM_SCR row; BM_LAST = same + $400
+; A = row (>= A8_TEXT0), Y = column -> bm_dl/dh = matrix cell address (Y kept).
+bm_cell_ptr
+	sty bm_cy
+	jsr bm_scr_row2
 	clc
-	lda bm_dh
-	adc #>(BM_LAST-BM_SCR)
-	sta bm_dh
-	ldy bm_ocol
-	lda #$ff
-	sta (bm_dl),y
-	iny
-	cpy #40
-	bcs .nr
-	sta (bm_dl),y
-	iny
-	cpy #40
-	bcs .nr
-	sta (bm_dl),y
-.nr
-	inc bm_t
-	dec bm_cnt
-	bne .r
-.x
-	rts
+	lda bm_dl
+	adc bm_cy
+	sta bm_dl
+	bcc +
+	inc bm_dh
++	rts
+bm_cy	!byte 0
 
-bm_draw_cursor
+; Put the skull on the cursor row (or take it away).
+bm_cursor_cells
+	lda bm_cur_on
+	beq .place
+	lda bm_cur_row			; erase only cells still holding a skull
+	ldy bm_cur_l
+	jsr bm_cell_ptr
+	ldy #0
+	lda (bm_dl),y
+	cmp #BM_SKULL0
+	bcc +
+	lda #0
+	sta (bm_dl),y
++	lda bm_cur_row
+	ldy bm_cur_r
+	jsr bm_cell_ptr
+	ldy #0
+	lda (bm_dl),y
+	cmp #BM_SKULL0
+	bcc .place
+	lda #0
+	sta (bm_dl),y
+.place
 	lda #0
 	sta bm_cur_on
 	lda cursor_spr_en
-	bne +
-	rts
-+	lda cursor_row
-	asl
-	asl
-	asl
-	sec
-	sbc #6
-	sta bm_cy
-	sta bm_ocy
+	beq .done
+	lda cursor_row
+	cmp #A8_TEXT0
+	bcc .done
+	cmp #A8_ROWS
+	bcs .done
+	sta bm_cur_row
 	lda cursor_col
-	sta bm_ocol
+	clc
+	adc #2
+	sta bm_cur_l
+	sec
+	lda #39
+	sbc bm_cur_l
+	sta bm_cur_r
+	lda cursor_frame
+	and #1
+	clc
+	adc #BM_SKULL0
+	sta bm_g			; frame glyph code
+	lda bm_cur_row
+	ldy bm_cur_l
+	jsr bm_cell_ptr
+	ldy #0
+	lda (bm_dl),y
+	bne +				; leave real text alone (as a8_cur_cells)
+	lda bm_g
+	sta (bm_dl),y
++
+	lda bm_cur_row
+	ldy bm_cur_r
+	jsr bm_cell_ptr
+	ldy #0
+	lda (bm_dl),y
+	bne +				; leave real text alone (as a8_cur_cells)
+	lda bm_g
+	sta (bm_dl),y
++
 	lda #1
 	sta bm_cur_on
-	lda cursor_frame
-	beq .f0
-	lda #<(bm_skull+64)
-	ldx #>(bm_skull+64)
-	bne .fs
-.f0	lda #<bm_skull
-	ldx #>bm_skull
-.fs	sta .sk+1
-	stx .sk+2
-	lda #0
-	sta bm_cl			; line
-.ln
-	lda bm_cl
-	clc
-	adc bm_cy
-	cmp #A8_ROWS*8
-	bcc .inrow
-	jmp .skip
-.inrow
-	pha
-	lsr
-	lsr
-	lsr
-	tax
-	lda bm_rowlo,x
-	sta bm_dl
-	lda bm_rowhi,x
-	sta bm_dh
-	pla
-	and #7
-	clc
-	adc bm_dl
-	sta bm_dl
-	bcc +
-	inc bm_dh
-+	lda cursor_col
-	asl
-	asl
-	asl
-	clc
-	adc bm_dl
-	sta bm_dl
-	bcc +
-	inc bm_dh
-+	ldy #0
-	lda bm_cl
-	asl
-	adc bm_cl			; line * 3 (C=0: line < 86)
-	tax
-.by
-.sk	lda $ffff,x
-	ora (bm_dl),y
-	sta (bm_dl),y
-	inx
-	tya
-	clc
-	adc #8
-	tay
-	cpy #24
-	bcc .by
-.skip
-	inc bm_cl
-	lda bm_cl
-	cmp #21
-	bcc .ln
+.done
 	rts
+
+; 8x8 skulls: eyes open / eyes shut.
+bm_skull8
+	!byte $3c, $7e, $db, $ff, $7e, $3c, $24, $00
+	!byte $3c, $7e, $ff, $ff, $7e, $3c, $24, $00
 
 ; --- frame wait, input, exit ---------------------------------------------------------
 ; Callers count frames in X / Y (wait_frames_x): preserve both.
@@ -772,9 +770,9 @@ bm_wait_frame_body
 	lda #0
 	sta cursor_frame
 .draw
-	jsr bm_cur_invalidate
+	jsr bm_cursor_cells
 	jsr bm_flush
-	jmp bm_draw_cursor
+	rts
 
 ; X = key number. C=1 if down.
 bm_key
