@@ -25,11 +25,49 @@ boot
 	inx
 	bne -
 +
+	; Settings the menu edits live at $08FC-$08FF. Defaults, or the ones the game left in
+	; SWR 7 at an episode end (B7_PERSIST).
+	lda #SAMPLE_MS_PAL
+	sta video_ms
+	lda #START_LEVEL_BBC
+	sta level_num
+	lda #15
+	sta effects_vol
+	lda #0
+	sta game_complete
+	sta mouse_en
+	lda #DIFFICULTY_BBC
+	sta difficulty
+	lda #7
+	sta ROMSEL_CP
+	sta ROMSEL
+	lda B7_PERSIST
+	cmp #PST_MAGIC
+	bne .fresh
+	lda B7_PERSIST+PST_COMPLETE
+	sta game_complete
+	lda B7_PERSIST+PST_DIFF
+	sta difficulty
+	lda B7_PERSIST+PST_VOL
+	sta effects_vol
+	lda B7_PERSIST+PST_MOUSE
+	sta mouse_en
+	lda #0
+	sta B7_PERSIST
+.fresh
+	lda #SWR_CODE
+	sta ROMSEL_CP
+	sta ROMSEL
 	ldx #0
 .job
 	stx job_i
-	lda jobs+1,x			; name hi = 0 ends the list
+	lda jobs+1,x			; name hi = 0 ends the list, $ff = run the menu
 	beq .jobs_done
+	cmp #$ff
+	bne .jname
+	jsr LOCODE_BASE			; MENU: returns with the MOS running again
+	jmp .next
+.jname
 	lda jobs+0,x
 	sta osf_name
 	lda jobs+1,x
@@ -173,38 +211,6 @@ boot
 	sta ROMSEL_CP
 	sta ROMSEL
 
-	lda #SAMPLE_MS_PAL
-	sta video_ms
-	lda #START_LEVEL_BBC
-	sta level_num
-	lda #15
-	sta effects_vol
-	lda #0
-	sta game_complete
-	sta mouse_en
-	lda #DIFFICULTY_BBC
-	sta difficulty
-	; Back from an episode end: keep the settings the game left in SWR 7.
-	lda #7
-	sta ROMSEL_CP
-	sta ROMSEL
-	lda B7_PERSIST
-	cmp #PST_MAGIC
-	bne .fresh
-	lda B7_PERSIST+PST_COMPLETE
-	sta game_complete
-	lda B7_PERSIST+PST_DIFF
-	sta difficulty
-	lda B7_PERSIST+PST_VOL
-	sta effects_vol
-	lda B7_PERSIST+PST_MOUSE
-	sta mouse_en
-	lda #0
-	sta B7_PERSIST
-.fresh
-	lda #SWR_CODE
-	sta ROMSEL_CP
-	sta ROMSEL
 	jmp LOCODE_BASE
 
 ; Copy cp_pages pages from STAGE to cp_bank:cp_dst_hi<<8. IRQs off while paged.
@@ -247,6 +253,9 @@ jobs
 	+job n_dat7, STAGE, 7, $80, >(B7_DATA_END-$8000)
 	+job n_hzl, STAGE, 7, >HZ_HOLD, 32
 	+job n_gsw, STAGE, SWR_CODE, $80, 64
+	+job n_menu, LOCODE_BASE, 0, 0, 0
+	!word $ff00, 0			; name hi = $ff: run the menu
+	!byte 0, 0, 0, 0
 	+job n_gmn, $3600, 0, 0, 0
 	+job n_glo, LOCODE_BASE, 0, 0, 0
 	+job n_edata, ENEMY_DATA_BASE, 0, 0, 0
@@ -257,6 +266,7 @@ n_dat6	!text "DAT6", 13
 n_dat7	!text "DAT7", 13
 n_hzl	!text "HZL", 13
 n_gsw	!text "GSW", 13
+n_menu	!text "MENU", 13
 n_gmn	!text "GMN", 13
 n_glo	!text "GLO", 13
 n_edata	!text "EDATA", 13

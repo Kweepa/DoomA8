@@ -60,7 +60,11 @@ UI_SELECT	= 16
 UI_ESC		= 32
 
 ptr_l		= $fb
+!if PLATFORM = PLAT_A8 {
 ptr_h		= $fc
+} else {
+ptr_h		= $f4			; $FC is the MOS IRQ A-save
+}
 ui_str_l	= $f9
 ui_str_h	= $fa
 ptr_r_l		= $f5			; bitmap cell to the right of ptr
