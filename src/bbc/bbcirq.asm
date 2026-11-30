@@ -192,7 +192,8 @@ bbc_vsync
 	jsr bbc_input
 	jsr check_cheats
 	jsr flush_sfx
-	jmp update_sfx
+	jsr update_sfx
+	jmp bbc_noise
 
 ; Colour 0 is the hurt / radsuit flash (A8 COLBK). view_hide blanks the viewport.
 build_pal_view

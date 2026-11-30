@@ -53,6 +53,8 @@ mod_stamp
 mod_loader_glue
 !source "bbc/bbcload.asm"
 !source "bbc/bbcstubs.asm"
+mod_sound
+!source "bbc/bbcsound.asm"
 mod_weapon_spr
 !source "weapon_spr.asm"
 mod_splat_spr
