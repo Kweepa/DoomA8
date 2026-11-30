@@ -1,8 +1,10 @@
 ; BBC body of a8stamp.asm blit_scan (sourced in place; a8stamp.asm sits in LO).
 ; One rect row: stamp_w bytes from src_ptr to byte column stamp_xb, row stamp_y of
 ; the draw buffer. MODE 5 cells: next byte column is +8, row in cell is +y&7.
-; Ops as A8: AND (inverted gun body), ORA (ink), red = (dst|src) ^ (src & lo bits);
-; MODE 5 pixel lo bits are $0F (A8 mode E: $55).
+; Ops: ORA (ink), red = (dst|src) ^ (src & lo bits) as A8 (MODE 5 lo bits $0F,
+; A8 mode E $55). Gun body (stamp_and): A8 ANDs the inverted body so the gun is
+; %00 (COLBK black). BBC draws it in the room ink instead (Steve, 2026-11-30):
+; dst | ~src sets the gun pixels to %11 and leaves the rest.
 	lda stamp_y
 	lsr
 	lsr
@@ -54,8 +56,9 @@
 	bne .bora
 	beq .bdone
 .band
-	lda (dst_ptr),y
-.ba	and $ffff,x
+.ba	lda $ffff,x
+	eor #$ff
+	ora (dst_ptr),y
 	sta (dst_ptr),y
 	tya
 	clc

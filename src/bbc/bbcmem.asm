@@ -19,6 +19,9 @@ TAB_STAGE	= $7000
 ; $8000-$BFFF operands external).
 AI_LINK_BASE	= $E000
 
+; HUD title "DoomBBC" (hud.asm), centred: (40 - 7) / 2.
+HUD_TITLE_COL	= 16
+
 ; Low RAM above the A8 BSS.
 HUD_SCR		= $0900			; 280 B text matrix
 SOUND_TABLE	= $0A80			; SOUND_COUNT words
