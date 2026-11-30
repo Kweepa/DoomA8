@@ -831,14 +831,20 @@ bm_or
 
 ; C=1 while any key is down.
 a8_idle
+	txa
+	pha
 	ldx #2
 -	jsr bm_key
 	bcs .busy
 	inx
 	bpl -
+	pla
+	tax
 	clc
 	rts
 .busy
+	pla
+	tax
 	sec
 	rts
 
