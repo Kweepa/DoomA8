@@ -172,6 +172,27 @@ boot
 	sta mouse_en
 	lda #DIFFICULTY_BBC
 	sta difficulty
+	; Back from an episode end: keep the settings the game left in SWR 7.
+	lda #7
+	sta ROMSEL_CP
+	sta ROMSEL
+	lda B7_PERSIST
+	cmp #PST_MAGIC
+	bne .fresh
+	lda B7_PERSIST+PST_COMPLETE
+	sta game_complete
+	lda B7_PERSIST+PST_DIFF
+	sta difficulty
+	lda B7_PERSIST+PST_VOL
+	sta effects_vol
+	lda B7_PERSIST+PST_MOUSE
+	sta mouse_en
+	lda #0
+	sta B7_PERSIST
+.fresh
+	lda #SWR_CODE
+	sta ROMSEL_CP
+	sta ROMSEL
 	jmp LOCODE_BASE
 
 ; Copy cp_pages pages from STAGE to cp_bank:cp_dst_hi<<8. IRQs off while paged.

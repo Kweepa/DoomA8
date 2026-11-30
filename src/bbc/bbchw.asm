@@ -4,6 +4,7 @@
 OSFILE		= $ffdd
 OSWRCH		= $ffee
 OSBYTE		= $fff4
+OSCLI		= $fff7
 
 IRQ1V		= $0204
 BRKV		= $0202

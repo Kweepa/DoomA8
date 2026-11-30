@@ -65,7 +65,7 @@ ACME = find_acme()
 
 
 def acme(src: str, out: Path | None, labels: Path | None = None, fmt: str = "plain") -> None:
-    args = [ACME, "-DPLATFORM=2", "-I", str(SRC), "-v0"]
+    args = [ACME, "-DPLATFORM=2", "-I", str(SRC), "-v0", *os.environ.get("BBC_DEFS", "").split()]
     if labels:
         args += ["--vicelabels", str(labels)]
     args += ["-o", str(out) if out else os.devnull, "-f", fmt, str(SRC / src)]

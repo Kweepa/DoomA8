@@ -311,6 +311,13 @@ move_ofs	!byte 0, 2, 4, 6, 8, 10
 kb_i		!byte 0
 
 bbc_input
+!ifdef BBC_TEST_EPISODE {
+	ldx #$22			; E: episode end (test builds only)
+	jsr key_test
+	bcc +
+	jmp episode_done
++
+}
 	ldy #0
 	sty kb_i
 .mv	ldy kb_i

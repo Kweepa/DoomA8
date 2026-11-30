@@ -55,6 +55,18 @@ Disc: `!BOOT` (`bbcboot.asm` at `$7400`, `*OPT 4,2`), `DAT5`-`DAT7` (SWR 5-7: di
   `$9500-$9DFF`, MOS hardware state `$9F00`, HAZEL swap `$A000-$BFFF`. Data is packed into
   banks 5-7 by best fit.
 
+## Level flow (Phase 6)
+
+- Death and next level go through the shared `restart_level` / `LoadLevel` (maps and enemy
+  banks from SWR). The `idmapNN` cheat warps through all eight maps in BeebEm.
+- Episode end (`episode_done` -> `REBOOT_STUB` -> `a8_reboot_menu`): the A8 reloads MENU then
+  GAME from disk. The BBC writes `game_complete` / `difficulty` / `effects_vol` / `mouse_en` to
+  `B7_PERSIST` in SWR 7, gives the machine back to the MOS (`mos_enter`) and runs `*RUN !BOOT`.
+  Boot picks the settings up again when the magic is present. It reloads the game at E1M1 until
+  the menu is ported.
+- Test hook: `set BBC_DEFS=-DBBC_TEST_EPISODE=1` before `build-bbc.bat` makes E call
+  `episode_done`.
+
 ## Harness
 
 - `tools/mkssd.py`: DFS `.ssd` writer/reader (`--list`, `--extract`).

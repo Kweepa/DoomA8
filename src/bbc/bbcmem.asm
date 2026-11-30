@@ -65,3 +65,10 @@ MHW_ACCCON	= 4
 MHW_ROMSEL	= 5
 MHW_IRQ1V	= 6			; 2 bytes
 MHW_BRKV	= 8			; 2 bytes
+; Episode end -> *RUN !BOOT: settings carried across the reload (bbcboot.asm).
+B7_PERSIST	= $9f10
+PST_MAGIC	= $a5
+PST_COMPLETE	= 1
+PST_DIFF	= 2
+PST_VOL		= 3
+PST_MOUSE	= 4

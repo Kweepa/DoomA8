@@ -185,10 +185,6 @@ bbc_boot_device
 	lda #0
 	rts
 
-; Episode end: menu port is Phase 7.
-a8_reboot_menu
-	jmp load_fail_hang
-
 ; --- quicksave ---------------------------------------------------------------
 ; loader.asm qs_call (BBC branch): A = QSO_SAVE / VERIFY / RESTORE. Load QSAVE
 ; from SWR over the LO pure span, run it, then put the span back. C from the overlay.
@@ -425,3 +421,43 @@ qio_brk
 	sec
 	jmp .done
 qio_brkv	!word 0
+
+; --- episode end ---------------------------------------------------------------
+; loader.asm episode_done -> REBOOT_STUB -> reboot_game -> here. The A8 reloads
+; MENU then GAME from disk; the BBC gives the machine back to the MOS and runs
+; !BOOT again, which reloads everything (and the menu, once ported). Settings the
+; menu needs ride in SWR 7 (B7_PERSIST), which the reload leaves alone.
+rb_cmd	!text "RUN !BOOT", 13
+
+a8_reboot_menu
+	sei
+	lda #7
+	jsr page_bank
+	lda game_complete
+	sta B7_PERSIST+PST_COMPLETE
+	lda difficulty
+	sta B7_PERSIST+PST_DIFF
+	lda effects_vol
+	sta B7_PERSIST+PST_VOL
+	lda mouse_en
+	sta B7_PERSIST+PST_MOUSE
+	lda #PST_MAGIC
+	sta B7_PERSIST
+	lda #SWR_CODE
+	jsr page_bank
+	jsr bbc_silence_all
+	jsr mos_enter
+	lda #<rb_fail
+	sta BRKV
+	lda #>rb_fail
+	sta BRKV+1
+	ldx #<rb_cmd
+	ldy #>rb_cmd
+	jsr OSCLI				; does not return
+rb_fail
+	sei
+	jsr bbc_fail_colour
+-	jmp -
+
+bbc_silence_all
+	jmp bbc_sfx_silence
