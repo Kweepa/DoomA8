@@ -127,6 +127,18 @@ boot
 	inc .pr+5
 	dex
 	bne .pr
+	; Play block $3000-$35FF clean: boot staging (STAGE = $3000) left file data there, and
+	; flags like splat_trk must start at 0 (the A8 gets zeroed RAM).
+	lda #0
+	tax
+-	sta $3000,x
+	sta $3100,x
+	sta $3200,x
+	sta $3300,x
+	sta $3400,x
+	sta $3500,x
+	inx
+	bne -
 	; Low BSS clean for the game, except EDATA $0701-$084F.
 	lda #0
 	tax
