@@ -22,10 +22,12 @@
 ; here (poll_quick_keys is called from the top of main and qs_sector
 ; restores ZP), nothing in them is live across the call.
 !cpu 6502
-!to "qsave.prg", cbm
 
 !source "build_flags.asm"
 !source "mem.asm"
+!if PLATFORM = PLAT_A8 {
+!to "qsave.prg", cbm
+}
 !source "zp.asm"
 !source "map_counts.asm"
 !source "map_bss.asm"
@@ -262,6 +264,7 @@ qso_check
 
 ; A = OP_READ / OP_WRITE: the whole slot <-> qso_buf. C=1 on a disk error.
 qso_io
+!if PLATFORM = PLAT_A8 {
 	sta qso_op
 	lda #0
 	sta qso_i
@@ -293,6 +296,9 @@ qso_io
 	bcc .io_lp
 	clc
 .io_rts
+} else {
+	jsr bbc_qso_io				; OSFILE load/save of the slot
+}
 	rts
 
 ; ---------------------------------------------------------------------
@@ -601,6 +607,12 @@ qso_wld
 
 qso_code_end = *
 qso_buf = qso_code_end			; QSO_BYTES, not part of the PRG
+!if PLATFORM = PLAT_A8 {
 !if qso_buf + QSO_BYTES > $d000 {
 	!error "QSAVE overlay runs past bitmap A: end=", qso_buf + QSO_BYTES
+}
+} else {
+!if qso_buf + QSO_BYTES > BBC_QS_END {
+	!error "QSAVE overlay runs past the leaves: end=", qso_buf + QSO_BYTES
+}
 }

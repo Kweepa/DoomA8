@@ -151,7 +151,11 @@ prof_read_casc
 	sta prof_vbh
 	lda vbi_count_l
 	sta prof_vbl
+!if PLATFORM = PLAT_A8 {
 	lda $d40b
+} else {
+	!error "PROFILE=1 is A8 only"
+}
 	ldx vbi_count_h
 	cpx prof_vbh
 	bne .retry

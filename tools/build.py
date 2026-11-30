@@ -97,6 +97,9 @@ def asm_inputs(root: Path) -> list[Path]:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for raw in SOURCE_RE.findall(text):
+            # BBC platform files are only reachable under PLATFORM = PLAT_BBC.
+            if raw.replace("\\", "/").startswith("bbc/"):
+                continue
             stack.append((path.parent / raw).resolve())
     return ordered
 

@@ -52,3 +52,6 @@ monitor.log
 *.atstate2
 *.at
 *.atstate2
+
+# BBC port build outputs
+build/bbc/

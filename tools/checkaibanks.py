@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import argparse
 import struct
 from pathlib import Path
 
 from genaibanks import DOS_NAMES, HEADER_SIZE, MAGIC, NO_ENTRY
-from genaimeta import map_operand_offs, scan
+from genaimeta import map_operand_offs, parse_addr, scan
 from mkreloc import parse_mem_const
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,10 +16,18 @@ ENEMY_DIR = ROOT / "enemies"
 
 
 def main() -> None:
-    link = parse_mem_const("AI_LINK_BASE")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--in", dest="in_dir", default=str(ENEMY_DIR), help="ai_*.lbl folder")
+    ap.add_argument("--out", dest="out_dir", default=str(ENEMY_DIR), help="fused <dos>.prg folder (genaibanks --out)")
+    ap.add_argument("--link", type=parse_addr, default=None, help="AI link base (default: mem.asm AI_LINK_BASE)")
+    args = ap.parse_args()
+    in_dir = Path(args.in_dir)
+    out_dir = Path(args.out_dir)
+
+    link = args.link if args.link is not None else parse_mem_const("AI_LINK_BASE")
     sentinel = parse_mem_const("MAP_SMC_HI")
     for dos in DOS_NAMES:
-        path = ENEMY_DIR / f"{dos}.prg"
+        path = out_dir / f"{dos}.prg"
         raw = path.read_bytes()
         if len(raw) < 2 + HEADER_SIZE:
             raise SystemExit(f"{path}: too short")
@@ -38,7 +47,7 @@ def main() -> None:
         map_sites = [off - code_off for off in words[rel_n:]]
         code = payload[code_off:pose_off]
         scanned_internal = scan(code, link, sentinel)
-        scanned_map = map_operand_offs(ENEMY_DIR / f"ai_{dos}.lbl", code, link, sentinel)
+        scanned_map = map_operand_offs(in_dir / f"ai_{dos}.lbl", code, link, sentinel)
         if internal != scanned_internal or map_sites != scanned_map:
             raise SystemExit(f"{path}: relocation metadata does not match code")
         for off in internal:

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -66,18 +67,39 @@ def map_operand_offs(lbl: Path, code: bytes, link: int, sentinel: int) -> list[i
     return offs
 
 
+def parse_addr(text: str) -> int:
+    text = text.strip()
+    if text.startswith("$"):
+        return int(text[1:], 16)
+    return int(text, 0)
+
+
 def main() -> None:
-    link = parse_mem_const("AI_LINK_BASE")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--link",
+        type=parse_addr,
+        default=None,
+        help="link base; operands in [link, link+len) are internal (default: mem.asm AI_LINK_BASE)",
+    )
+    ap.add_argument("--in", dest="in_dir", default=str(ENEMY_DIR), help="ai_*.bin / ai_*.lbl folder")
+    ap.add_argument("--out", dest="out_dir", default=None, help="ai_*.rel folder (default: --in)")
+    args = ap.parse_args()
+    in_dir = Path(args.in_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else in_dir
+
+    link = args.link if args.link is not None else parse_mem_const("AI_LINK_BASE")
     sentinel = parse_mem_const("MAP_SMC_HI")
     found = 0
     for dos in DOS_NAMES:
-        path = ENEMY_DIR / f"ai_{dos}.bin"
+        path = in_dir / f"ai_{dos}.bin"
         if not path.is_file():
             continue
         code = path.read_bytes()
         internal = scan(code, link, sentinel)
-        map_sites = map_operand_offs(ENEMY_DIR / f"ai_{dos}.lbl", code, link, sentinel)
-        out = ENEMY_DIR / f"ai_{dos}.rel"
+        map_sites = map_operand_offs(in_dir / f"ai_{dos}.lbl", code, link, sentinel)
+        out = out_dir / f"ai_{dos}.rel"
+        out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(
             json.dumps(
                 {"entry": 0, "internal": internal, "map": map_sites},

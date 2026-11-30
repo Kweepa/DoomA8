@@ -2,11 +2,13 @@
 ; difficulty → $08FF; effects_vol/game_complete → $08FD/$08FE (survive GAME overwrite).
 ; Music is the embedded POKEY tune (a8music.asm).
 !cpu 6502
-!to "menu.prg", cbm
 
 MENU_HELP_ENDINGS = 0			; 1 = Read This! shows ending1/2 (spacing)
 
 !source "mem.asm"
+!if PLATFORM = PLAT_A8 {
+!to "menu.prg", cbm
+}
 !source "build_flags.asm"
 
 MENU_SLOTS	= 8
@@ -346,7 +348,11 @@ menu_select
 	jsr menu_raster_off
 
 	lda #0
+!if PLATFORM = PLAT_A8 {
 	sta $d400				; DMA off through the pause
+} else {
+	jsr bbc_blank_screen
+}
 
 	jsr clear_screen_all
 	ldx #20
@@ -1749,6 +1755,7 @@ menu_str_hi
 	!byte >str_trk1, >str_trk2, >str_trk3, >str_back
 	!byte 0, 0, 0, 0
 
+!if PLATFORM = PLAT_A8 {
 !source "menu_title.asm"
 !source "menu_hint_spr.asm"
 !source "menu_cursor_spr.asm"
@@ -1758,6 +1765,10 @@ menu_str_hi
 
 !source "a8menuhw.asm"
 !source "a8music.asm"
+} else {
+!source "bbc/bbcmenuhw.asm"
+!source "bbc/bbcmusic.asm"
+}
 
 
 end_menu = *

@@ -7,8 +7,15 @@
 ; mouse_en is ZP $cd.
 ; Low RAM through RB_CELL is the BSS ceiling (skeleton, cheats, mouse).
 
+PLAT_A8		= 1
+PLAT_BBC	= 2
+!ifndef PLATFORM { PLATFORM = PLAT_A8 }
+!if PLATFORM = PLAT_BBC { !source "bbc/bbcmem.asm" }
+
 LOADER_BASE	= $0801
+!if PLATFORM = PLAT_A8 {
 LOCODE_BASE	= $0900			; MENU overlay, then game
+}
 ; $08F6 is video_ms (menu). $08F7-$08F8 are near_box_xz scratch during play.
 RB_CELL		= $08F5
 video_ms	= $08F6			; PAL 20 / NTSC 17, written by a8_music_start
@@ -141,10 +148,12 @@ COL_HUD_DIM	= 2			; dark red stage letters
 
 ; Judd quarter-square (disk sqt @ $F000, page-aligned; mulset_* stores lo only)
 ; Under KERNAL — multiply only with $01=$30 (same as A-side LUTs).
+!if PLATFORM = PLAT_A8 {
 sqlo		= $F000
 sqhi		= $F200
 negsqlo		= $F400
 negsqhi		= $F600
+}
 
 ; SMC map accessors: macros emit abs,x/y with this operand hi until LoadLevel
 ; patches from the map-file reloc prefix. Must not collide with a real GAME abs.
@@ -231,10 +240,12 @@ SKEL_BSS_END	= skel_mul_n + 1
 ; Atari: $0200-$03F9 is the text matrix and display list, so the line/sound
 ; tables sit under the NMI vectors ($FFFA).
 
+!if PLATFORM = PLAT_A8 {
 LINE_TAB	= $FF40
 
 LINE_TAB_END	= LINE_TAB + 72
 SOUND_TABLE	= LINE_TAB_END		; sound_table: SOUND_COUNT words (playsound.asm)
+}
 
 SOUND_TABLE_MAX	= 128
 
@@ -256,7 +267,9 @@ QS_LATCH_END	= ut_end + 1
 ; draw bitmap, run with the screen blanked (den_arm = 1), and wiped after.
 QSAVE_N		= 5
 QSAVE_SEC	= 1036
+!if PLATFORM = PLAT_A8 {
 QS_OVL		= $C300
+}
 !if  QS_LATCH_END > RB_CELL {
 	!error "quicksave latches overlap rb_n"
 }
@@ -306,10 +319,14 @@ AIH_ENTRY	= 10
 AIH_POSE_OFF	= 12
 AIH_FLAGS	= 14
 AIH_SIZE	= 15
+!if PLATFORM = PLAT_A8 {
 AI_LINK_BASE	= $A000
+}
 ; Boot parks tab.prg here and a8_bind_tabs copies it before LoadLevel.
 ; Resident game must end below this. a8boot.asm job dest is the same address.
+!if PLATFORM = PLAT_A8 {
 TAB_STAGE	= $B000
+}
 AI_CMD_ATTACK_TICK	= 0
 AI_CMD_FIRE		= 1
 AI_CMD_ATTACK_END	= 2
@@ -331,13 +348,17 @@ AI_AP_NEXT		= 2
 ; carry a screen pointer across a 4K boundary). Play state + alog/log
 ; sit in the RAM at $D800-$DFFF, under that bitmap.
 
+!if PLATFORM = PLAT_A8 {
 SINTAB		= $FC00			; 320 bytes
+}
 COSTAB		= SINTAB + 64
+!if PLATFORM = PLAT_A8 {
 invzl		= $FD40			; 128
 invzh		= $FDC0			; 128
 ALOGTAB		= $FE40			; 256
 ALOGHI		= $DE00			; 256, after the $D800 play block
 LOGTAB		= $DF00			; 256
+}
 
 
 SCR_A		= $C000
@@ -349,7 +370,9 @@ CH_B_BOT	= $E800
 MARGIN_GLYPH	= CH_A_TOP + 24 * 64	; $D600 — char 192, A top
 
 
+!if PLATFORM = PLAT_A8 {
 A8_OFF		= $0E00			; $CA00-$CFFF -> $D800-$DDFF (under bitmap B)
+}
 
 PROJ_X		= $CA00 + A8_OFF			; 16 view/proj slots
 PROJ_Y		= $CA10 + A8_OFF
@@ -550,6 +573,7 @@ ZS_H		= $CC24 + A8_OFF			; last byte $CC29
 ; emuz_src / splat_src point at that header. Buffers sit under the heap
 ; ceiling so they miss bitmap A.
 
+!if PLATFORM = PLAT_A8 {
 WPN_RAM		= $BE00
 WPN_FLASH	= $BF00
 WPN_FLASH2	= $BF40
@@ -564,6 +588,7 @@ GAME_DL_STAGE	= $C300
 GAME_DL_N	= 146			; 14 head + LMS + 127 lines + JVB
 GAME_DL_JVB	= 144			; address word; byte 143 is the $41
 BMP_B		= $E000
+}
 WPN_PTR0	= 0
 WPN_PTR_FLASH	= 0
 WPN_PTR_FLASH2	= 0

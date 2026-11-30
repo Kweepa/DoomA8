@@ -17,10 +17,16 @@ CHEAT_REQ_MAP	= 3
 ; bound it. Digits are a separate 1..9 pair.
 
 ; POKEY KBCODE & $3F. Same positions a8_keys uses for 1..4.
+!if PLATFORM = PLAT_A8 {
 cheat_kc	!byte $3a, $2f, $3a			; D Q D
 		!byte $05, $38, $3f			; K F A
 		!byte $25, $3f, $0a			; M A P
 cheat_kc_dig	!byte $1f, $1e, $1a, $18, $1d, $1b, $33, $35, $30
+} else {
+; BBC internal key numbers (bbc/bbcirq.asm).
+cheat_kc	= bbc_cheat_kc
+cheat_kc_dig	= bbc_cheat_kc_dig
+}
 
 cheat_base	!byte 0, 3, 6
 cheat_end	!byte 3, 6, 9
@@ -41,13 +47,19 @@ cheat_init
 	jmp cheat_reset_all
 
 
+!if PLATFORM = PLAT_A8 {
 CHEAT_KC_I	= $0d
 CHEAT_KC_D	= $3a
+} else {
+CHEAT_KC_I	= BBC_KC_I
+CHEAT_KC_D	= BBC_KC_D
+}
 
 ; DLI and VBI. SKSTAT bit 2 clear = a key is down. cheat_kdown is 0
 ; after a sample saw the key up, else the last accepted code + 1.
 ; A new code while the bit stays down is the release we did not sample.
 check_cheats
+!if PLATFORM = PLAT_A8 {
 	lda $d20f
 	and #$04
 	beq .down
@@ -57,6 +69,14 @@ check_cheats
 .down
 	lda $d209
 	and #$3f
+} else {
+	jsr bbc_cheat_key			; C=0: A = key number
+	bcc .down
+	lda #0
+	sta cheat_kdown
+	rts
+.down
+}
 	clc
 	adc #1
 	cmp cheat_kdown

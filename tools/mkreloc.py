@@ -88,7 +88,9 @@ def packed_from_level_prg(raw: bytes, overlay_len: int) -> bytes | None:
     return payload
 
 
-def write_prefix_asm(overlay: bytes, reloc: bytes, bind_tab: int) -> int:
+def write_prefix_asm(
+    overlay: bytes, reloc: bytes, bind_tab: int, prefix_asm: Path = PREFIX_ASM
+) -> int:
     ov, rel = len(overlay), len(reloc)
     level_prefix = HDR_LEN + ov + rel
     bind_tab_off = HDR_LEN + bind_tab
@@ -103,26 +105,42 @@ def write_prefix_asm(overlay: bytes, reloc: bytes, bind_tab: int) -> int:
     )
     # Leave the mtime alone when the constants did not change, so the reloc
     # assemble of GAME is not marked stale.
-    if not PREFIX_ASM.is_file() or PREFIX_ASM.read_text(encoding="utf-8") != text:
-        PREFIX_ASM.write_text(text, encoding="utf-8")
+    if not prefix_asm.is_file() or prefix_asm.read_text(encoding="utf-8") != text:
+        prefix_asm.parent.mkdir(parents=True, exist_ok=True)
+        prefix_asm.write_text(text, encoding="utf-8")
     return level_prefix
 
 
-def pack_maps(overlay: bytes, reloc: bytes) -> None:
+def pack_maps(
+    overlay: bytes,
+    reloc: bytes,
+    map_in: Path = MAP_DIR,
+    map_out: Path | None = None,
+    single: bool = False,
+) -> None:
+    """Prefix every map. single: write the bare packed map (the shared
+    prefix goes to its own file)."""
+    if map_out is None:
+        map_out = map_in
     header = struct.pack("<HH", len(overlay), len(reloc))
     prefix_body = overlay + reloc
     n = 0
     for name in LEVEL_NAMES:
-        prg = MAP_DIR / f"{name}.prg"
+        prg = map_in / f"{name}.prg"
         if not prg.is_file() or prg.stat().st_size <= 2:
             continue
         raw = prg.read_bytes()
         packed = packed_from_level_prg(raw, len(overlay))
         if packed is None or not packed:
             continue
-        new = struct.pack("<H", 0) + header + prefix_body + packed
-        if raw != new:
-            prg.write_bytes(new)
+        if single:
+            new = struct.pack("<H", 0) + packed
+        else:
+            new = struct.pack("<H", 0) + header + prefix_body + packed
+        dst = map_out / f"{name}.prg"
+        if not dst.is_file() or dst.read_bytes() != new:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(new)
         n += 1
     if n == 0:
         print("mkreloc: no map PRGs to prefix", file=sys.stderr)
@@ -136,7 +154,20 @@ def main() -> None:
     ap.add_argument("game", nargs="?", default="game.prg")
     ap.add_argument("--labels", default="game.lbl")
     ap.add_argument("--overlay", default=str(OVERLAY_BIN))
+    ap.add_argument("--overlay-lbl", default=str(OVERLAY_LBL))
+    ap.add_argument("--prefix-asm", default=str(PREFIX_ASM))
+    ap.add_argument("--map-in", default=str(MAP_DIR), help="map PRG folder read")
+    ap.add_argument(
+        "--map-out", default=None, help="map PRG folder written (default: --map-in)"
+    )
+    ap.add_argument(
+        "--single-prefix",
+        metavar="BIN",
+        default=None,
+        help="write header+overlay+reloc once to BIN; maps get no prefix",
+    )
     args = ap.parse_args()
+    overlay_lbl = Path(args.overlay_lbl)
 
     sentinel = parse_mem_const("MAP_SMC_HI")
 
@@ -149,9 +180,9 @@ def main() -> None:
         print(f"{ov_path}: empty", file=sys.stderr)
         sys.exit(1)
 
-    ov_lbl = parse_labels(OVERLAY_LBL)
+    ov_lbl = parse_labels(overlay_lbl)
     if "bind_tab" not in ov_lbl:
-        print(f"{OVERLAY_LBL}: no bind_tab", file=sys.stderr)
+        print(f"{overlay_lbl}: no bind_tab", file=sys.stderr)
         sys.exit(1)
     bind_tab = ov_lbl["bind_tab"]
     if bind_tab >= len(overlay):
@@ -197,8 +228,16 @@ def main() -> None:
     for addr, fid in recs:
         reloc += struct.pack("<HB", addr, fid)
 
-    prefix = write_prefix_asm(overlay, bytes(reloc), bind_tab)
-    pack_maps(overlay, bytes(reloc))
+    prefix = write_prefix_asm(overlay, bytes(reloc), bind_tab, Path(args.prefix_asm))
+    map_out = Path(args.map_out) if args.map_out else None
+    single = args.single_prefix is not None
+    if single:
+        blob = struct.pack("<HH", len(overlay), len(reloc)) + overlay + bytes(reloc)
+        out = Path(args.single_prefix)
+        if not out.is_file() or out.read_bytes() != blob:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(blob)
+    pack_maps(overlay, bytes(reloc), Path(args.map_in), map_out, single)
     print(
         f"Prefixed maps ({len(recs)} sites, overlay {len(overlay)}, "
         f"reloc {len(reloc)}, LEVEL_PREFIX {prefix})"

@@ -3,7 +3,11 @@
 !zone loader
 
 !source "asset_sizes.asm"
+!if PLATFORM = PLAT_A8 {
 !source "level_prefix.asm"
+} else {
+!source "bbc/level_prefix.asm"
+}
 
 ; Filenames are 0-terminated.
 level_dos_name
@@ -43,8 +47,12 @@ load_irq_off
 	sei
 	pha
 
+!if PLATFORM = PLAT_A8 {
 	lda #0
 	sta $d40e				; NMI off for the transfer
+} else {
+	jsr bbc_nmi_off
+}
 
 	pla
 	rts
@@ -52,8 +60,12 @@ load_irq_off
 
 ; DMA off. a8_vbi keeps it off while den_arm == 1.
 blank_screen
+!if PLATFORM = PLAT_A8 {
 	lda #0
 	sta $d400
+} else {
+	jsr bbc_blank_screen
+}
 	rts
 
 
@@ -90,6 +102,7 @@ poll_quick_keys
 	lda #2					; QSO_RESTORE
 	jsr qs_call
 .pq_end
+!if PLATFORM = PLAT_A8 {
 	lda #<QS_OVL
 	sta dst_ptr
 	lda #>QS_OVL
@@ -106,6 +119,11 @@ poll_quick_keys
 	bcc .pq_wipe
 	jsr maybe_stream_room			; the restored room's enemy banks
 	jmp a8_nmi_on
+} else {
+	jsr bbc_qs_restore_leaves		; pristine leaves from SWR
+	jsr maybe_stream_room
+	jmp a8_nmi_on
+}
 .pq_hang
 	jmp load_fail_hang
 .pq_blank
@@ -117,6 +135,7 @@ poll_quick_keys
 
 ; A = overlay command. Loads QSAVE at QS_OVL and jumps in; its C comes back.
 qs_call
+!if PLATFORM = PLAT_A8 {
 	pha
 	lda #<QS_OVL
 	sta load_dest
@@ -128,6 +147,9 @@ qs_call
 	pla
 	bcs .qc_rts
 	jmp QS_OVL
+} else {
+	jmp bbc_qs_call
+}
 .qc_rts
 	rts
 
@@ -1076,8 +1098,10 @@ restart_level
 play_up1
 	sei
 
+!if PLATFORM = PLAT_A8 {
 	lda #$fe
 	sta $d301
+}
 
 	jsr game_zp_init
 	jsr line_tab_init
@@ -1103,10 +1127,14 @@ ENTER_HOLD_MS	= 2000
 
 enter_card
 	jsr hud_enter_rows
+!if PLATFORM = PLAT_A8 {
 	lda #<enter_dl
 	sta dl_top+2
 	lda #>enter_dl
 	sta dl_top+3
+} else {
+	jsr bbc_enter_view
+}
 	lda #2
 	sta den_arm
 	lda #0
@@ -1137,15 +1165,24 @@ enter_card
 .ec_bf
 	cmp frame_flag
 	beq .ec_bf
+!if PLATFORM = PLAT_A8 {
 	lda #<DL
 	sta dl_top+2
 	lda #>DL
 	sta dl_top+3
+} else {
+	jsr bbc_game_view
+}
 	jsr init_hud
 	jsr hud_ammo
 	jsr hud_keys
+!if PLATFORM = PLAT_A8 {
 	lda #0
 	sta $d40e				; NMI off: sei does not block it
+} else {
+	jsr bbc_nmi_off
+	lda #0
+}
 	tax
 .ec_z
 	sta in_fwd,x
@@ -1197,8 +1234,12 @@ reboot_game
 
 load_fail_hang
 
+!if PLATFORM = PLAT_A8 {
 	lda #$42
 	sta $d01a
+} else {
+	jsr bbc_fail_colour
+}
 
 .lfh
 	jmp .lfh

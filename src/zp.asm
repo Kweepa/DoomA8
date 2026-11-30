@@ -197,6 +197,7 @@ pb_s2h		= $ed			; + $ee
 sg_b		= $ef
 
 ; Line-vs-AABB (util.asm). Live during AI / hitscan, not mesh stroke.
+!if PLATFORM = PLAT_A8 {
 ln_ax		= $f0
 ln_ay		= $f1
 ln_az		= $f2
@@ -212,4 +213,22 @@ ln_mx		= $fb			; box exclusive max X/Y/Z
 ln_my		= $fc
 ln_mz		= $fd
 ln_face		= $fe			; current face bit / axis scratch
+} else {
+; BBC: $F0-$FF belong to the MOS. Same offsets (axis-indexed in util.asm).
+ln_ax		= $90
+ln_ay		= $91
+ln_az		= $92
+ln_bx		= $93
+ln_by		= $94
+ln_bz		= $95
+ln_t0		= $96			; clip enter Q7 (0..127)
+ln_t1		= $97			; clip exit Q7
+ln_best		= $98			; nearest hit t
+ln_oc0		= $99
+ln_oc1		= $9a
+ln_mx		= $9b			; box exclusive max X/Y/Z
+ln_my		= $9c
+ln_mz		= $9d
+ln_face		= $9e			; current face bit / axis scratch
+}
 

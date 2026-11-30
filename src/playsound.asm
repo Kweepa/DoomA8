@@ -69,12 +69,17 @@ play_sound_init
 	dex
 	bpl .psi_ch
 
+!if PLATFORM = PLAT_A8 {
 	jsr a8_pokey_play
 	lda #0
 	sta $d201
 	sta $d203
 	sta $d205
 	sta $d207
+} else {
+	jsr a8_pokey_play
+	jsr bbc_sfx_silence
+}
 	rts
 
 
@@ -244,6 +249,7 @@ update_sfx
 ; sfx_id = POKEY AUDF (0 = silence); sfx_ch = channel.
 sfx_write_tone
 
+!if PLATFORM = PLAT_A8 {
 	ldx sfx_ch
 	lda sfx_sid_base,x
 	tay
@@ -253,17 +259,24 @@ sfx_write_tone
 	and #$0f
 	ora #$a0				; pure tone
 	sta $d201,y
+} else {
+	jsr bbc_sfx_write_tone
+}
 	rts
 
 
 ; sfx_ch = channel → gate off that voice
 sfx_gate_off
+!if PLATFORM = PLAT_A8 {
 	ldx sfx_ch
 	lda sfx_sid_base,x
 	tay
 	lda #0
 
 	sta $d201,y
+} else {
+	jsr bbc_sfx_gate_off
+}
 
 	rts
 
