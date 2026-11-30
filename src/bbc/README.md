@@ -67,6 +67,38 @@ Disc: `!BOOT` (`bbcboot.asm` at `$7400`, `*OPT 4,2`), `DAT5`-`DAT7` (SWR 5-7: di
 - Test hook: `set BBC_DEFS=-DBBC_TEST_EPISODE=1` before `build-bbc.bat` makes E call
   `episode_done`.
 
+## Menu port (Phase 7) - design, not built yet
+
+`menu.asm` assembles for the BBC (`-DPLATFORM=2`, 12.3 KB from `$0E00`) once the platform hooks
+below exist (`src/bbc/bbcmenuhw.asm`, `bbcmusic.asm`, both already `!source`d). Findings from
+reading `a8menuhw.asm`:
+
+- **Text rows 7-23** are a plain 40x19 character matrix (`A8_SCR`) of font indices from the 96-glyph
+  UI font. Render like the HUD: changed cells -> 8-byte MODE 4 glyphs (`bbchud.asm` pattern).
+- **Logo rows 0-6** are 16 byte-columns x 56 lines of mode-E art (`menu_title_data`, cell-ordered
+  8 bytes per cell) - the same shape as MODE 5 byte columns, so copy it with the
+  `build_bbc.py a8_to_mode5` bit permutation. The A8 sets 4 colours per scanline (`title_src_*`);
+  MODE 5 gets a fixed logo palette (red/yellow/white to start), tunable in `bbcmenuhw.asm`.
+- **Colour per row** (`a8_note_col`: brown option box, orange hint bar, yellow story panel): per-row
+  palette from the T1 split chain (decided 2026-11-30), one hop per text row, MODE 5 for rows 0-6
+  and MODE 4 from row 7. A8 colours map through `a8_c64pal` to the nearest BBC colour.
+- **Cursor skull**: A8 uses four layered player sprites (24 px, 2 frames, `menu_cursor_spr`).
+  BBC: OR the layers into one 24x24 1-bpp image per frame at build time, write it pixel-exact at
+  `cursor_row*8-6`, and erase by re-flushing the 4x3 text cells under it.
+- **Input** (`a8_ui_read`, `a8_idle`): keyboard cursors / Return / Escape (+ joystick in Phase 8).
+- **Flow**: boot runs the menu first at `$0E00` (the game overwrites it, as on the A8), then loads
+  GLO/GMN/EDATA and starts the game; `a8_menu_exit` returns to the boot stub at `$7400`
+  (`a8_quit` -> `*BASIC`). `bbcboot.asm` already carries `game_complete` / `difficulty` /
+  `effects_vol` / `mouse_en` through `B7_PERSIST`.
+- **ZP**: the menu uses `$F5-$FE` (`ptr_h` = `$FC` is the MOS IRQ A-save) - remap on the BBC.
+- **Hooks to provide** (from the probe): `a8_init_vic`, `a8_clear_screen`, `a8_clear_all`,
+  `a8_note_col`, `a8_bmp_cell_addr`, `a8_blank_cell`, `a8_blit_title`, `a8_blit_z`, `a8_blit_nd`,
+  `a8_text_putc`, `a8_pix_len`, `a8_setup_pm`, `a8_stamp_cursor`, `a8_cursor_erase`,
+  `a8_draw_hint`, `a8_ui_read`, `a8_wait_any`, `a8_wait_frame`, `a8_menu_blank`,
+  `a8_menu_unblank`, `a8_menu_exit`, `a8_quit`, plus `set_video_ms`, `menu_sfx_init/done`,
+  `menu_raster_off`, `A8_TEXT0`, `uifont_udgs`, `MUS_BSS`. Menu music (`bbcmusic.asm`) comes last,
+  with `tools/bbc_genmusic.py` modelled on `gbc_genmusic.py`.
+
 ## Harness
 
 - `tools/mkssd.py`: DFS `.ssd` writer/reader (`--list`, `--extract`).
