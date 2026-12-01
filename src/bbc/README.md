@@ -75,20 +75,21 @@ The MOS keeps running around it: the menu saves `$F0-$FF` (ROMSEL copy at `$F4`)
 at start and restores them in `a8_menu_exit` (interrupts back on before the `VDU 22,7`, or the MOS mode
 change waits forever for a vsync).
 
-- Screen: one buffer in main RAM (`BM_FB` `$5000`), CRTC start `$0A00`. Rows 0-6 MODE 5 (logo), rows 7-24
-  MODE 4 (text). Text is the A8 40x19 matrix (`BM_SCR` `$4800`); `bm_flush` redraws changed cells as 8-byte
-  glyphs every frame.
-- Colour: per text row ink (and paper, on text screens) in `bm_row_i` / `bm_row_p`, set by `a8_note_col` and applied by a
-  T1 hop chain, one hop per row, landing on the last line of the previous row. Menus keep a black paper and
-  only change the ink (8 palette writes: the highlighted row is white); the A8 box and hint-bar papers map to black
-  (`bm_paper_map`). Text screens keep their paper (the yellow story panel), which costs all 16 writes, unrolled from
-  per-colour tables so they finish within one scanline. (In 2-colour modes the low palette index bits come from
-  neighbouring pixels, so all 8 entries of a logical colour are needed. Writing only entries 0 and 15 garbles text.)
-  The logo uses one fixed palette (`bm_logo_pal`: red / yellow / white); the A8 sets 4 colours per scanline.
-- Cursor: 8x8 skull glyphs (font codes 96 / 97, blink frames) in the text matrix on both sides of the selected row,
-  at `cursor_col+2` and mirrored about the screen centre. Cells holding text are left alone.
+- Screen: 25 rows x 640 bytes in shadow RAM at `$3000` (ACCCON D shows it), CRTC at 2 MHz. Rows 0-6 are MODE 2
+  (the logo), rows 7-24 MODE 1 (text); both are 2 MHz CRTC modes, so the split is one ULA mode + palette write in the
+  blank row 7 (`bm_irq`, a single T1 shot per frame). The shadow screen is only reachable with ACCCON X set, which
+  hides main `$3000-$7FFF` (menu code and data), so all screen writes go through two tiny routines copied to
+  low RAM at `$0B20` (`bm_leaf_copy16`, `bm_leaf_fill`; 16-byte cells staged at `$0B00`; interrupts off while X is set).
+- Logo: `build_bbc.py menu_data` bakes the A8 per-scanline colours into MODE 2 pixels: blue `$84`/`$64` -> blue, brown
+  `$24` and dark red `$42` -> red, orange `$26` -> red/yellow checkerboard, pink `$4A` -> magenta, yellow -> yellow
+  (`LOGO_COLOUR`, tune it there).
+- Text: the A8 40x19 matrix (`BM_SCR` `$4800`) is flushed to 16-byte cells (two 4-pixel MODE 1 bytes per glyph line) from
+  a 16-entry nibble table made from the row's ink / paper. Row colour is just the pixel values: logical 0 black,
+  1 yellow, 2 white (the selected row), 3 red; a coloured paper (the story panel) is drawn as inverse pixels. There is no
+  per-row palette work. `a8_note_col` redraws a row whose colours change.
+- Cursor: none; the selected row is white.
 - Keys: cursors, Return/Space, Escape. Quit does `*BASIC`. The hint bar is text only (no key sprites).
-- Known: slightly dotted panel edges on text screens where the paper changes. Menu music (`bbcmusic.asm`) is an empty stub; joystick/AMX input is Phase 8.
+- Menu music (`bbcmusic.asm`) is an empty stub; joystick/AMX input is Phase 8.
 - Debugging recipe that found most of the bugs: run the assembled menu in py65 from a RAM image captured at
   the `$0E00` breakpoint (`file w 0 32768 f` through BeebEm's debugger, driven by script), and compare.
 

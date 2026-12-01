@@ -39,6 +39,8 @@ ULA_CTL		= $fe20
 ULA_PAL		= $fe21
 ULA_MODE4	= $88			; 1 MHz CRTC, 40 bytes/row, 2 colours
 ULA_MODE5	= $c4			; 1 MHz CRTC, 4 colours
+ULA_MODE1	= $d8			; 2 MHz CRTC, 4 colours, 320 px
+ULA_MODE2	= $f4			; 2 MHz CRTC, 16 colours, 160 px
 
 ; Physical colours (palette writes store colour EOR 7).
 BBC_BLACK	= 0

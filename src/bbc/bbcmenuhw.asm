@@ -1,8 +1,12 @@
 ; BBC menu hardware layer (sourced by menu.asm when PLATFORM = PLAT_BBC).
-; Screen: one buffer in main RAM at BM_FB (CRTC, no shadow). Rows 0-6 MODE 5 (logo),
-; rows 7-24 MODE 4 (text). Text is the A8 40x19 character matrix (BM_SCR) flushed to
-; 8-byte glyph cells every frame. Each text row has its own paper / ink, applied by the
-; T1 hop chain (one hop per row). Runs with the MOS taken over, like the game.
+; Screen: 25 rows x 640 bytes in SHADOW RAM at BM_SH ($3000, ACCCON D), CRTC at 2 MHz.
+; Rows 0-6 MODE 2 (the logo, 16 logical colours: the A8 per-scanline colours are baked into the
+; pixels by build_bbc.py). Rows 7-24 MODE 1 (text, 4 colours: black / yellow / white / red).
+; Text is the A8 40x19 character matrix (BM_SCR) flushed to 16-byte glyph cells every frame;
+; the ink / paper of a row is just the pixel values used to draw it, so there is no per-row
+; palette work: one MODE 2 -> MODE 1 switch (ULA mode + palette) in the blank row 7.
+; The shadow screen is only reachable with ACCCON X set, which hides main RAM $3000-$7FFF (menu
+; code and data), so every screen write goes through small routines kept in low RAM (BM_LEAF).
 !source "bbc/bbchw.asm"
 !source "menu_title.asm"
 !source "uifont_data.asm"
@@ -10,7 +14,11 @@
 
 BM_SCR		= $4800			; A8_SCR: 19 rows x 40 font indices
 BM_LAST		= $4C00			; what the screen shows for each text cell
-BM_FB		= $5000
+BM_SH		= $3000			; shadow screen
+BM_STAGE	= $0B00			; 16-byte cell staged here (low RAM), copied by bm_leaf_copy16
+BM_ACC_PLAY	= $0B10			; ACCCON: display shadow, CPU on main RAM
+BM_ACC_DRAW	= $0B11			; ACCCON: display shadow, CPU on the shadow screen
+BM_LEAF		= $0B20			; screen-writing routines run from here
 A8_TEXT0	= MENU_TITLE_ROWS
 A8_ROWS		= 24
 MENU_FONT_B	= uifont_udgs + 32 * 8
@@ -20,34 +28,36 @@ bm_sh		= $f1
 bm_dl		= $f2
 bm_dh		= $f3
 
-; split timing (see bbcirq.asm): lines from the first displayed line
+; Mode switch lands in the middle of row 7 (blank in both modes): lines from the first displayed line.
 VS_TO_DISP	= 64
 VS_LAT		= 3*64
-D0		= (VS_TO_DISP + A8_TEXT0*8 + 3)*64 - VS_LAT	; first hop: mid row 7
-D1		= 8*64 - 2					; then one hop per 8 lines
-D1A		= 4*64 - 2					; hop 1 lands on the last line of row 7, ahead of each row
+D0		= (VS_TO_DISP + A8_TEXT0*8 + 3)*64 - VS_LAT
 
 bm_vbi		!byte 0
-bm_hop		!byte 0
-bm_cur_on	!byte 0
-bm_row_p	!fill A8_ROWS, BBC_BLACK	; BBC paper per row
-bm_row_i	!fill A8_ROWS, BBC_YELLOW	; BBC ink per row
-bm_cur_p	!byte $ff			; palette currently loaded (MODE 4)
-bm_cur_i	!byte $ff
+bm_row_ink	!fill A8_ROWS, 1		; logical colour (0-3) the row's glyphs are drawn in
+bm_row_pap	!fill A8_ROWS, 0		; logical colour of the row's background
 bm_save		!fill 8, 0
 bm_saved	!byte 0
+bm_acc0		!byte 0			; ACCCON at start
 bm_zp		!fill 16, 0			; MOS ZP $F0-$FF (ROMSEL copy at $F4, ...) saved at start
-bm_logo_pal	!byte BBC_BLACK, BBC_RED, BBC_YELLOW, BBC_WHITE
-!macro pe .i, .c { !byte (.i<<4) | (.c XOR 7) }
 
-; A8 colour index (a8_c64pal order) -> BBC colour.
-bm_c64map	!byte BBC_BLACK, BBC_WHITE, BBC_RED, BBC_CYAN, BBC_MAGENTA, BBC_GREEN, BBC_BLUE, BBC_YELLOW
-		!byte BBC_RED, BBC_BLUE, BBC_RED, BBC_BLACK, BBC_WHITE, BBC_GREEN, BBC_CYAN, BBC_WHITE
+; Logical colours of the text area (MODE 1 palette): 0 black, 1 yellow, 2 white, 3 red.
+; A8 colour index (a8_c64pal order) -> logical ink / paper.
+bm_ink_log	!byte 0, 2, 3, 1, 1, 1, 1, 1,  1, 1, 3, 0, 2, 1, 1, 2
+bm_pap_log	!byte 0, 0, 0, 0, 0, 0, 0, 1,  0, 0, 0, 0, 0, 0, 0, 0
 
-; Paper per A8 colour: menu box (9), hint bar (8) and light red stay black; the story panel
-; (7, yellow) and black surround (0) keep theirs.
-bm_paper_map	!byte BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_YELLOW
-		!byte BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK
+; MODE 2 (logo) palette: logical n -> physical colour n AND 7, flash off.
+bm_pal2		!for n, 0, 15 { !byte (n<<4) | ((n & 7) XOR 7) }
+; MODE 1 (text) palette: index bit 3 = high, bit 1 = low bit of the logical colour.
+!macro pal1 .n, .c { !byte (.n<<4) | (.c XOR 7) }
+bm_pal1
+	!for n, 0, 15 {
+		!set lc = ((n >> 2) & 2) | ((n >> 1) & 1)
+		!if lc = 0 { +pal1 n, BBC_BLACK }
+		!if lc = 1 { +pal1 n, BBC_YELLOW }
+		!if lc = 2 { +pal1 n, BBC_WHITE }
+		!if lc = 3 { +pal1 n, BBC_RED }
+	}
 
 set_video_ms
 	lda #20
@@ -86,6 +96,46 @@ a8_menu_unblank
 	sta CRTC_D
 	rts
 
+
+; --- screen-writing routines: copied to BM_LEAF (low RAM) at init ----------------------
+; Interrupts are off while ACCCON X is set (the IRQ handler lives above $3000).
+bm_leaf_src
+!pseudopc BM_LEAF {
+bm_leaf_copy16				; BM_STAGE -> 16 bytes at (bm_dl)
+	php
+	sei
+	lda BM_ACC_DRAW
+	sta ACCCON
+	ldy #15
+-	lda BM_STAGE,y
+	sta (bm_dl),y
+	dey
+	bpl -
+	lda BM_ACC_PLAY
+	sta ACCCON
+	plp
+	rts
+bm_leaf_fill				; X pages of zero at (bm_dl)
+	php
+	sei
+	lda BM_ACC_DRAW
+	sta ACCCON
+	lda #0
+	tay
+-	sta (bm_dl),y
+	iny
+	bne -
+	inc bm_dh
+	dex
+	bne -
+	lda BM_ACC_PLAY
+	sta ACCCON
+	plp
+	rts
+}
+bm_leaf_end
+BM_LEAF_LEN	= bm_leaf_end - bm_leaf_src
+
 ; --- video bring-up ------------------------------------------------------------
 a8_init_vic
 	lda bm_saved
@@ -109,8 +159,22 @@ a8_init_vic
 	sta bm_save+4
 	lda IRQ1V+1
 	sta bm_save+5
+	lda ACCCON
+	and #$7f
+	sta bm_acc0
 .saved
 	sei
+	ldx #BM_LEAF_LEN-1
+-	lda bm_leaf_src,x
+	sta BM_LEAF,x
+	dex
+	bpl -
+	lda bm_acc0
+	and #$ff-ACC_X-ACC_D
+	ora #ACC_D
+	sta BM_ACC_PLAY
+	ora #ACC_X
+	sta BM_ACC_DRAW
 	lda #$7f
 	sta SV_IER
 	sta UV_IER
@@ -126,45 +190,26 @@ a8_init_vic
 	sta IRQ1V
 	lda #>bm_irq
 	sta IRQ1V+1
-	; CRTC: 25 rows, vsync row 31, no cursor, screen at BM_FB
+	; CRTC at 2 MHz (MODE 1/2 timing): 25 rows, vsync row 31, no cursor, screen at BM_SH
 	ldx #13
 -	stx CRTC_A
 	lda bm_crtc,x
 	sta CRTC_D
 	dex
 	bpl -
-	lda ACCCON
-	and #$7f-ACC_D-ACC_X		; display and CPU use main RAM
-	sta ACCCON
-	lda #32
-	sta bm_np
-	lda #<BM_FB
-	ldx #>BM_FB
-	jsr bm_zero_screen
+	lda BM_ACC_PLAY
+	sta ACCCON			; display the shadow screen
+	jsr a8_clear_all
 	lda #$82
 	sta SV_IER
 	lda #$c0
 	sta UV_IER
 	cli
 	rts
-bm_crtc		!byte 63, 40, 49, $24, 38, 0, 25, 31, 0, 7, $20, 0, >(BM_FB/8), <(BM_FB/8)
-
-bm_zero_screen				; A/X = start lo/hi, bm_np = pages to clear
-	sta bm_dl
-	stx bm_dh
-	ldx bm_np
-	lda #0
-	tay
--	sta (bm_dl),y
-	iny
-	bne -
-	inc bm_dh
-	dex
-	bne -
-	rts
-bm_np	!byte 0
+bm_crtc		!byte 127, 80, 98, $28, 38, 0, 25, 31, 0, 7, $20, 0, >(BM_SH/8), <(BM_SH/8)
 
 ; --- IRQ -----------------------------------------------------------------------
+; vsync: MODE 2 for the logo rows; one T1 shot in the blank row 7 switches to MODE 1.
 bm_irq
 	txa
 	pha
@@ -179,34 +224,12 @@ bm_irq
 	sta UV_T1CL
 	lda #>D0
 	sta UV_T1CH
-	lda #<D1A
-	sta UV_T1LL
-	lda #>D1A
-	sta UV_T1LH
 	lda #$c0
 	sta UV_IER
-	lda #0
-	sta bm_hop
-	lda #$ff
-	sta bm_cur_p
-	lda #ULA_MODE5
+	lda #ULA_MODE2
 	sta ULA_CTL
 	ldx #15
--	txa
-	lsr				; MODE 5 index -> logical colour: hi = bit 3, lo = bit 1
-	and #$03
-	tay
-	lda bm_lcol,x
-	tay
-	lda bm_logo_pal,y
-	eor #7
-	sta bm_it
-	txa
-	asl
-	asl
-	asl
-	asl
-	ora bm_it
+-	lda bm_pal2,x
 	sta ULA_PAL
 	dex
 	bpl -
@@ -214,65 +237,16 @@ bm_irq
 .t1
 	lda UV_IFR
 	and #$40
-	bne .t1go
-	jmp .out
-.t1go
+	beq .out
 	lda UV_T1CL
-	ldx bm_hop
-	inc bm_hop
-	cpx #0
-	bne .row
-	lda #<D1				; normal period from hop 1 on
-	sta UV_T1LL
-	lda #>D1
-	sta UV_T1LH
-.row
-	lda bm_hop
-	clc
-	adc #A8_TEXT0-1			; hop n loads row 7+n-1... hop 1 -> row 7
-	tax
-	cpx #A8_ROWS
-	bcc .rowok
 	lda #$40
-	sta UV_IER			; chain done
-	jmp .out
-.rowok
-	lda bm_row_i,x
-	cmp bm_cur_i
-	bne .set
-	lda bm_row_p,x
-	cmp bm_cur_p
-	bne .set
-	jmp .out
-.set
-	lda bm_row_i,x
-	sta bm_cur_i
-	asl
-	asl
-	asl
-	sta bm_wi			; ink colour * 8 into bm_pali
-	lda bm_row_p,x
-	cmp bm_cur_p
-	beq .inkonly			; menus: paper stays black, only the ink changes (8 writes)
-	sta bm_cur_p
-	asl
-	asl
-	asl
-	tay				; paper colour * 8 into bm_palp (text screens, first hop)
-!for k, 0, 7 {
-	lda bm_palp+k,y
+	sta UV_IER			; one shot per frame
+	ldx #15
+-	lda bm_pal1,x
 	sta ULA_PAL
-}
-.inkonly
-	ldx bm_wi
-!for k, 0, 7 {
-	lda bm_pali+k,x
-	sta ULA_PAL
-}
-	lda bm_hop
-	cmp #1
-	bne .out
-	lda #ULA_MODE4			; after the palette, so no half-switched line
+	dex
+	bpl -
+	lda #ULA_MODE1			; mode after the palette (row 7 is blank in both)
 	sta ULA_CTL
 .out
 	pla
@@ -281,31 +255,26 @@ bm_irq
 	tax
 	lda $fc
 	rti
-bm_it	!byte 0
-bm_wi	!byte 0
-; MODE 5 palette index -> logical colour (bit 3 = hi, bit 1 = lo)
-bm_lcol		!for i, 0, 15 { !byte ((i >> 2) & 2) | ((i >> 1) & 1) }
 
-; MODE 4 palette bytes per colour c: index<<4 | (c EOR 7). Paper = entries 0-7, ink = 8-15.
-bm_palp	!for c, 0, 7 { !for y, 0, 7 { !byte (y<<4) | (c XOR 7) } }
-bm_pali	!for c, 0, 7 { !for y, 0, 7 { !byte ((y|8)<<4) | (c XOR 7) } }
 bm_t	!byte 0
 bm_cnt	!byte 0
 
-; --- screen / text -------------------------------------------------------------
+; --- clears --------------------------------------------------------------------
 a8_clear_all
-	lda #32
-	sta bm_np
-	lda #<BM_FB
-	ldx #>BM_FB
-	jsr bm_zero_screen
+	lda #<BM_SH
+	sta bm_dl
+	lda #>BM_SH
+	sta bm_dh
+	ldx #63				; 25 rows * 640 = 16000 bytes
+	jsr bm_leaf_fill
 	jmp bm_clear_text_rows
 a8_clear_screen
-	lda #23				; (25-7) rows * 320 = 5760 bytes, rounded up
-	sta bm_np
-	lda #<(BM_FB + A8_TEXT0*320)
-	ldx #>(BM_FB + A8_TEXT0*320)
-	jsr bm_zero_screen
+	lda #<(BM_SH + A8_TEXT0*640)
+	sta bm_dl
+	lda #>(BM_SH + A8_TEXT0*640)
+	sta bm_dh
+	ldx #45				; 18 rows * 640 = 11520 bytes
+	jsr bm_leaf_fill
 bm_clear_text_rows
 	lda #<BM_SCR
 	sta bm_dl
@@ -320,12 +289,6 @@ bm_clear_text_rows
 	inc bm_dh
 	dex
 	bne -
-	ldx #A8_ROWS-A8_TEXT0
-	lda #$ff
--	sta BM_LAST,x
-	dex
-	bpl -
-	; force every text cell to redraw
 	lda #<BM_LAST
 	sta bm_dl
 	lda #>BM_LAST
@@ -333,7 +296,7 @@ bm_clear_text_rows
 	ldx #4
 	lda #$ff
 	ldy #0
--	sta (bm_dl),y
+-	sta (bm_dl),y			; force every text cell to redraw
 	iny
 	bne -
 	inc bm_dh
@@ -349,7 +312,7 @@ bm_clear_text_rows
 	bcc .cr
 	rts
 
-; A = (ink<<4)|paper (a8_c64pal indices), pr_row = row. Keeps X, Y.
+; A = (ink<<4)|paper (a8_c64pal indices), pr_row = row. Keeps X, Y. Redraws the row if its colours change.
 a8_note_col
 	stx bm_sx
 	sty bm_sy
@@ -361,27 +324,53 @@ a8_note_col
 	pha
 	and #$0f
 	tay
-	lda bm_paper_map,y
-	sta bm_row_p,x
+	lda bm_pap_log,y
+	sta bm_np
 	pla
 	lsr
 	lsr
 	lsr
 	lsr
 	tay
-	lda bm_c64map,y
+	lda bm_ink_log,y
 	bne .ink
-	ldy bm_row_p,x
+	ldy bm_np
 	bne .ink			; black ink stays on a coloured (text screen) paper
-	lda #BBC_YELLOW			; black on black would be invisible: default yellow
+	lda #1				; black on black would be invisible: default yellow
 .ink
-	sta bm_row_i,x
+	cmp bm_row_ink,x
+	bne .chg
+	lda bm_np
+	cmp bm_row_pap,x
+	beq .nx
+	lda bm_row_ink,x
+.chg
+	sta bm_row_ink,x
+	lda bm_np
+	sta bm_row_pap,x
+	txa
+	jsr bm_invalidate_row
 .nx
 	ldx bm_sx
 	ldy bm_sy
 	rts
 bm_sx	!byte 0
 bm_sy	!byte 0
+bm_np	!byte 0
+
+; A = row (>= A8_TEXT0): mark its cells unseen so the flush redraws them.
+bm_invalidate_row
+	jsr bm_scr_row2			; bm_dl/dh -> BM_SCR row
+	clc
+	lda bm_dh
+	adc #>(BM_LAST-BM_SCR)
+	sta bm_dh
+	ldy #39
+	lda #$ff
+-	sta (bm_dl),y
+	dey
+	bpl -
+	rts
 
 ; Logo rows live in the bitmap; the glyph-in-bitmap routines are not used by the BBC menu.
 a8_bmp_cell_addr
@@ -487,56 +476,60 @@ a8_draw_hint
 	ldy #>str_hint_a8
 	jmp print_centered
 
-; --- logo: cell-ordered title art -> MODE 5 cells at rows 0..6 ---------------------
+
+; --- logo: cell-ordered MODE 2 art -> shadow rows 0..6 ----------------------------------
+; menu_title_data: per char row, 32 chars x 8 bytes (64 px), built by build_bbc.py menu_data.
+BM_LOGO_X	= 24*8			; 24 chars (48 px) from the left
 a8_blit_title
 	lda #<menu_title_data
 	sta bm_sl
 	lda #>menu_title_data
 	sta bm_sh
-	lda #<(BM_FB + MENU_TITLE_LEFT*8)
+	lda #<(BM_SH + BM_LOGO_X)
 	sta bm_dl
-	lda #>(BM_FB + MENU_TITLE_LEFT*8)
+	lda #>(BM_SH + BM_LOGO_X)
 	sta bm_dh
-	ldx #MENU_TITLE_ROWS
-.tr
-	ldy #0
-	stx bm_t
-	ldx #MENU_TITLE_COLS
-.tc
-	ldy #7
+	lda #MENU_TITLE_ROWS
+	sta bm_cnt
+.row
+	lda #16				; 16 pairs of chars per row
+	sta bm_t
+.pair
+	ldy #15
 -	lda (bm_sl),y
-	sta (bm_dl),y
+	sta BM_STAGE,y
 	dey
 	bpl -
+	jsr bm_leaf_copy16
 	clc
 	lda bm_sl
-	adc #8
+	adc #16
 	sta bm_sl
 	bcc +
 	inc bm_sh
 +	clc
 	lda bm_dl
-	adc #8
+	adc #16
 	sta bm_dl
 	bcc +
 	inc bm_dh
-+	dex
-	bne .tc
-	; next char row: + 320 - MENU_TITLE_COLS*8
++	dec bm_t
+	bne .pair
+	; next char row: + 640 - 256
 	clc
 	lda bm_dl
-	adc #<(320 - MENU_TITLE_COLS*8)
+	adc #<(640-256)
 	sta bm_dl
 	lda bm_dh
-	adc #>(320 - MENU_TITLE_COLS*8)
+	adc #>(640-256)
 	sta bm_dh
-	ldx bm_t
-	dex
-	bne .tr
+	dec bm_cnt
+	bne .row
 	rts
 
-; --- text flush + cursor -------------------------------------------------------------
-; Redraw changed cells of the text matrix into the screen.
+; --- text flush ------------------------------------------------------------------------
+; Redraw changed cells of the text matrix into the screen: each glyph line becomes two bytes of
+; MODE 1 pixels (4 px each) through a 16-entry nibble table made from the row's ink / paper.
 bm_flush
 	lda #<BM_SCR
 	sta bm_sl
@@ -549,6 +542,7 @@ bm_flush
 	lda #0
 	sta bm_fr
 .fr
+	jsr bm_mk_ntab
 	lda #0
 	sta bm_fc
 .fc
@@ -583,7 +577,67 @@ bm_flush
 bm_fr	!byte 0
 bm_fc	!byte 0
 
-; A = font index, cell (bm_fr, bm_fc). Preserves nothing but bm_fc/bm_fr/bm_sl..bm_dh.
+; bm_ntab[n] = MODE 1 byte for 4 pixels with bit pattern n (bit 3 = leftmost), row bm_fr.
+bm_mk_ntab
+	lda bm_fr
+	clc
+	adc #A8_TEXT0
+	tax
+	lda bm_row_ink,x
+	asl
+	asl
+	sta bm_ib
+	lda bm_row_pap,x
+	asl
+	asl
+	sta bm_pb
+	ldx #15
+.n
+	stx bm_nn
+	txa
+	asl
+	asl
+	asl
+	asl
+	sta bm_t8
+	lda #0
+	sta bm_nb
+	ldy #0
+.p
+	asl bm_t8
+	bcs .inkpx
+	lda bm_pb
+	bcc .gp
+.inkpx
+	lda bm_ib
+.gp
+	sty bm_ix
+	clc
+	adc bm_ix
+	tax
+	lda bm_pm,x
+	ora bm_nb
+	sta bm_nb
+	iny
+	cpy #4
+	bcc .p
+	ldx bm_nn
+	lda bm_nb
+	sta bm_ntab,x
+	dex
+	bpl .n
+	rts
+bm_ib	!byte 0
+bm_pb	!byte 0
+bm_nn	!byte 0
+bm_t8	!byte 0
+bm_nb	!byte 0
+bm_ix	!byte 0
+bm_ntab	!fill 16, 0
+; bm_pm[v*4+p]: MODE 1 pixel p (0-3) of logical colour v: high bit at 7-p, low bit at 3-p.
+bm_pm	!for v, 0, 3 { !for p, 0, 3 { !byte ((v >> 1) << (7 - p)) | ((v & 1) << (3 - p)) } }
+
+; A = font index, cell (bm_fr, bm_fc).
 bm_glyph
 	sta bm_g
 	lda #0
@@ -601,16 +655,32 @@ bm_glyph
 	lda bm_g+1
 	adc #>MENU_FONT_B
 	sta .gs+2
-	; cell address = BM_FB + (row+A8_TEXT0)*320 + col*8
-.cell
+	ldx #7
+.gs	lda $ffff,x
+	pha
+	lsr
+	lsr
+	lsr
+	lsr
+	tay
+	lda bm_ntab,y
+	sta BM_STAGE,x
+	pla
+	and #15
+	tay
+	lda bm_ntab,y
+	sta BM_STAGE+8,x
+	dex
+	bpl .gs
+	; cell address = BM_SH + (row + A8_TEXT0) * 640 + col * 16
 	lda bm_fr
 	clc
 	adc #A8_TEXT0
 	tax
 	lda bm_rowlo,x
-	sta .gd+1
+	sta bm_dl2
 	lda bm_rowhi,x
-	sta .gd+2
+	sta bm_dh2
 	lda #0
 	sta bm_g+1
 	lda bm_fc
@@ -619,22 +689,35 @@ bm_glyph
 	asl
 	rol bm_g+1
 	asl
-	rol bm_g+1			; col*8 is 16-bit: columns 32+ carry
+	rol bm_g+1
+	asl
+	rol bm_g+1			; col * 16 (16-bit)
 	clc
-	adc .gd+1
-	sta .gd+1
-	lda .gd+2
-	adc bm_g+1
-	sta .gd+2
-	ldx #7
-.gs	lda $ffff,x
-.gd	sta $ffff,x
-	dex
-	bpl .gs
+	adc bm_dl2
+	pha
+	lda bm_g+1
+	adc bm_dh2
+	tax
+	; bm_dl/dh is the flush's BM_LAST pointer: save it around the screen write
+	lda bm_dl
+	sta bm_sv
+	lda bm_dh
+	sta bm_sv+1
+	pla
+	sta bm_dl
+	stx bm_dh
+	jsr bm_leaf_copy16
+	lda bm_sv
+	sta bm_dl
+	lda bm_sv+1
+	sta bm_dh
 	rts
 bm_g	!word 0
-bm_rowlo	!for r, 0, 24 { !byte <(BM_FB + r*320) }
-bm_rowhi	!for r, 0, 24 { !byte >(BM_FB + r*320) }
+bm_dl2	!byte 0
+bm_dh2	!byte 0
+bm_sv	!word 0
+bm_rowlo	!for r, 0, 24 { !byte <(BM_SH + r*640) }
+bm_rowhi	!for r, 0, 24 { !byte >(BM_SH + r*640) }
 
 ; No cursor glyph on the BBC: the selected row is shown in white (a8_stamp_cursor is a no-op).
 a8_stamp_cursor
@@ -774,6 +857,8 @@ a8_wait_any
 ; Give the machine back to the MOS (boot loads the game next, with the MOS running).
 a8_menu_exit
 	sei
+	lda bm_acc0
+	sta ACCCON				; display / CPU back on main RAM
 	ldx #15
 -	lda bm_zp,x
 	sta $f0,x
