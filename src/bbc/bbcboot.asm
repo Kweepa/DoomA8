@@ -18,13 +18,7 @@ DIFFICULTY_BBC	= 1
 
 *= BOOT_BASE
 boot
-	ldx #0
--	lda msg,x
-	beq +
-	jsr OSWRCH
-	inx
-	bne -
-+
+	jsr print_msg
 	; Settings the menu edits live at $08FC-$08FF. Defaults, or the ones the game left in
 	; SWR 7 at an episode end (B7_PERSIST).
 	lda #SAMPLE_MS_PAL
@@ -66,6 +60,7 @@ boot
 	cmp #$ff
 	bne .jname
 	jsr LOCODE_BASE			; MENU: returns with the MOS running again
+	jsr print_msg			; the menu's MODE 7 reset cleared the screen
 	jmp .next
 .jname
 	lda jobs+0,x
@@ -95,6 +90,8 @@ boot
 	sta cp_pages
 	jsr stage_copy
 .next
+	lda #'.'
+	jsr OSWRCH			; one progress dot per file, running on from the message
 	lda job_i
 	clc
 	adc #8
@@ -270,7 +267,16 @@ n_menu	!text "MENU", 13
 n_gmn	!text "GMN", 13
 n_glo	!text "GLO", 13
 n_edata	!text "EDATA", 13
-msg	!text 22, 7, "Init DOOM refresh daemon...", 13, 10, 0
+; "Init DOOM refresh daemon" then a dot per loaded file (no newline).
+print_msg
+	ldx #0
+-	lda msg,x
+	beq +
+	jsr OSWRCH
+	inx
+	bne -
++	rts
+msg	!text 22, 7, "Init DOOM refresh daemon", 0
 
 osf_blk
 osf_name	!word 0
