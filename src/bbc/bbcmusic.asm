@@ -460,7 +460,19 @@ mus_vmask	!byte $0f, $0f, $0f, $00	; tone, (unused), noise, silent
 ; Tones: latch $80|ch<<5|low 4 bits, then the high 6 bits. A noise voice drives the noise channel (white, rate
 ; NF 0..2) and silences its own tone channel; the lowest channel number wins if two are noise at once.
 ; Level 0..15 is linear amplitude (SID); the chip attenuates in 2 dB steps: att = round(-10 log10(level / 15)).
-mus_atttab	!byte 15,12,9,7,6,5,4,3,3,2,2,1,1,1,0,0
+; MUS_TAIL cuts the quiet end of the decay / release tails harder (they smear notes into each other):
+;   0 plain dB table, 1 levels 1-2 silent, 2 levels 1-4 silent and a steeper low end.
+!ifndef MUS_TAIL { MUS_TAIL = 0 }
+mus_atttab
+!if MUS_TAIL = 0 {
+	!byte 15, 12, 9, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1, 0, 0
+}
+!if MUS_TAIL = 1 {
+	!byte 15, 15, 15, 9, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0, 0
+}
+!if MUS_TAIL = 2 {
+	!byte 15, 15, 15, 15, 15, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 0
+}
 mus_latch	!byte $80, $a0, $c0
 mus_attlatch	!byte $90, $b0, $d0
 mus_sn_out
