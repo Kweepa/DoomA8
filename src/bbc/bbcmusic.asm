@@ -459,6 +459,8 @@ mus_vmask	!byte $0f, $0f, $0f, $00	; tone, (unused), noise, silent
 ; --- SN76489 output ----------------------------------------------------------------------
 ; Tones: latch $80|ch<<5|low 4 bits, then the high 6 bits. A noise voice drives the noise channel (white, rate
 ; NF 0..2) and silences its own tone channel; the lowest channel number wins if two are noise at once.
+; Level 0..15 is linear amplitude (SID); the chip attenuates in 2 dB steps: att = round(-10 log10(level / 15)).
+mus_atttab	!byte 15,12,9,7,6,5,4,3,3,2,2,1,1,1,0,0
 mus_latch	!byte $80, $a0, $c0
 mus_attlatch	!byte $90, $b0, $d0
 mus_sn_out
@@ -472,10 +474,12 @@ mus_sn_out
 	lsr
 	lsr
 	and #3
-	tay					; class
+	sta mus_t2				; class
 	lda mus_audc,x
-	eor #$0f				; level -> attenuation
+	tay
+	lda mus_atttab,y			; linear level -> 2 dB attenuation steps
 	sta mus_att
+	ldy mus_t2
 	cpy #2
 	bne .tone
 	lda mus_att				; noise voice
