@@ -60,7 +60,13 @@ a8_setup_pm
 a8_cursor_erase
 a8_blit_z
 a8_blit_nd
+	rts
+
+; Text pages call this: no cursor (the skull cells are erased on the next frame).
 a8_menu_blank
+	lda #0
+	sta hint_spr_en
+	sta cursor_spr_en
 	rts
 
 CURSOR_FRAMES	= 2
