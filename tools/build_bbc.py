@@ -162,16 +162,8 @@ NL = chr(10)
 TAB = chr(9)
 
 
-# A8 colour byte -> BBC logical colour for the MODE 2 logo (0 black 1 red 3 yellow 4 blue 5 magenta;
-# None = red/yellow checkerboard for the orange). Steve, 2026-11-30: pink as magenta.
-LOGO_COLOUR = {0x00: 0, 0x06: 0, 0x42: 1, 0x24: 1, 0x26: None, 0x4A: 5, 0x1C: 3, 0x84: 4, 0x64: 4}
-
-
-def logo_colour(a8: int, x: int, y: int) -> int:
-    c = LOGO_COLOUR.get(a8, 0)
-    if c is None:
-        return 1 if (x + y) & 1 == 0 else 3
-    return c
+LOGO_ROWS = 10  # char rows (80 scanlines) of MODE 2 logo; bbcmenuhw.asm / menu.asm follow MENU_TITLE_ROWS
+LOGO_W = 64  # MODE 2 pixels; 64 x 80 keeps the hires logo's proportions (pixels are 2:1)
 
 
 def mode2_byte(l0: int, l1: int) -> int:
@@ -181,28 +173,16 @@ def mode2_byte(l0: int, l1: int) -> int:
 
 
 def menu_data() -> None:
-    """build/bbc/menu_title.asm: the A8 logo as MODE 2 cells. Each scanline's A8 colours
-    (title_src_pf0/pf1/pf2) are baked into the pixels. Layout: per char row, 32 chars x 8 bytes."""
+    """build/bbc/menu_title.asm: ui/hiresdoomlogo.png as MODE 2 cells (tools/bbc_logo.py), with
+    MENU_TITLE_ROWS = LOGO_ROWS. Layout: per char row, 32 chars x 8 bytes."""
+    import bbc_logo
     text = (SRC / "menu_title.asm").read_text(encoding="utf-8")
-    head, tail = text.split("menu_title_data", 1)
-
-    def arr(name: str) -> list[int]:
-        m = re.search(r"title_src_%s\s*\n((?:\s*!byte[^\n]*\n)+)" % name, text)
-        return [int(v, 16) for v in re.findall(r"\$([0-9a-fA-F]{2})", m.group(1))]
-
-    pf = [arr("pf0"), arr("pf1"), arr("pf2")]
-    data = [int(v, 16) for v in re.findall(r"\$([0-9a-fA-F]{2})", tail)]
-    assert len(data) == 896, f"menu_title_data {len(data)} bytes"
-    w, h = 64, 56
-    pix = [[0] * w for _ in range(h)]
-    for y in range(h):
-        for x in range(w):
-            b = data[((y // 8) * 16 + x // 4) * 8 + y % 8]
-            v = (b >> (6 - 2 * (x % 4))) & 3
-            pix[y][x] = 0 if v == 0 else logo_colour(pf[v - 1][y], x, y)
+    head, _ = text.split("menu_title_data", 1)
+    head = re.sub(r"(MENU_TITLE_ROWS\s*=\s*)\d+", lambda m: m.group(1) + str(LOGO_ROWS), head)
+    pix = bbc_logo.logo_pixels(LOGO_W, LOGO_ROWS * 8)
     out = []
-    for r in range(h // 8):
-        for bx in range(w // 2):
+    for r in range(LOGO_ROWS):
+        for bx in range(LOGO_W // 2):
             for line in range(8):
                 y = r * 8 + line
                 out.append(mode2_byte(pix[y][2 * bx], pix[y][2 * bx + 1]))
@@ -428,8 +408,8 @@ def main() -> int:
     acme("bbc/bbcboot.asm", OUT / "boot.bin", OUT / "boot.lbl")
     acme("menu.asm", OUT / "menu.bin", OUT / "menu.lbl")
     ml = labels(OUT / "menu.lbl")
-    if ml["end_menu"] > 0x4800:
-        sys.exit(f"menu ends ${ml['end_menu']:04X}, past $4800")
+    if ml["end_menu"] > 0x5000:
+        sys.exit(f"menu ends ${ml['end_menu']:04X}, past $5000")
     menu = (OUT / "menu.bin").read_bytes()
     boot = (OUT / "boot.bin").read_bytes()
     edata = payload(ROOT / "enemydata.prg")

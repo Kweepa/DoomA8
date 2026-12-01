@@ -17,9 +17,17 @@ BOX_VGAP	= 1			; empty rows inside box top/bottom
 CURSOR_GAP	= 1			; blank cols between skull and text
 CURSOR_CELLS	= 3			; 24px skull slot
 BAR_TOP		= 0			; Doom logo is flush with the top
+!if PLATFORM = PLAT_A8 {
 BAR_ROWS	= 7			; mode-E logo rows; matches MENU_TITLE_ROWS
 BRAND_KEEP_ROWS	= 7			; rows 0..6 are the logo; skip on repaint
 HINT_ROW	= 23
+MENU_ROWS	= 24			; screen rows the layout may use
+} else {
+BAR_ROWS	= 10			; MODE 2 logo rows (bbcmenuhw.asm, build_bbc.py menu_data)
+BRAND_KEEP_ROWS	= 10
+MENU_ROWS	= 28
+HINT_ROW	= MENU_ROWS - 1
+}
 HINT_COL	= 0			; help text column (ink is TEXT_COL)
 HINT_GAP	= 8			; px between key sprite and label
 
@@ -977,7 +985,7 @@ apply_story_layout
 	adc #BOX_VGAP
 	sta tmp5				; box height
 
-	lda #24
+	lda #MENU_ROWS
 
 	sec
 	sbc #STORY_GREY_TOP

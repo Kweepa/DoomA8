@@ -75,14 +75,15 @@ The MOS keeps running around it: the menu saves `$F0-$FF` (ROMSEL copy at `$F4`)
 at start and restores them in `a8_menu_exit` (interrupts back on before the `VDU 22,7`, or the MOS mode
 change waits forever for a vsync).
 
-- Screen: 25 rows x 640 bytes in shadow RAM at `$3000` (ACCCON D shows it), CRTC at 2 MHz. Rows 0-6 are MODE 2
-  (the logo), rows 7-24 MODE 1 (text); both are 2 MHz CRTC modes, so the split is one ULA mode + palette write in the
-  blank row 7 (`bm_irq`, a single T1 shot per frame). The shadow screen is only reachable with ACCCON X set, which
+- Screen: 25 rows x 640 bytes in shadow RAM at `$3000` (ACCCON D shows it), CRTC at 2 MHz. Rows 0-9 are MODE 2
+  (the logo), rows 10-27 MODE 1 (text); both are 2 MHz CRTC modes, so the split is one ULA mode + palette write in the
+  blank row 10 (`bm_irq`, a single T1 shot per frame). The shadow screen is only reachable with ACCCON X set, which
   hides main `$3000-$7FFF` (menu code and data), so all screen writes go through two tiny routines copied to
   low RAM at `$0B20` (`bm_leaf_copy16`, `bm_leaf_fill`; 16-byte cells staged at `$0B00`; interrupts off while X is set).
-- Logo: `build_bbc.py menu_data` bakes the A8 per-scanline colours into MODE 2 pixels: blue `$84`/`$64` -> blue, brown
-  `$24` and dark red `$42` -> red, orange `$26` -> red/yellow checkerboard, pink `$4A` -> magenta, yellow -> yellow
-  (`LOGO_COLOUR`, tune it there).
+- Logo: converted from `ui/hiresdoomlogo.png` (`tools/bbc_logo.py`): cropped to the logo, resampled to 64 x 80 MODE 2
+  pixels (10 char rows; pixels are 2:1 so that keeps the proportions), sharpened, then mapped by hue along a warm ramp
+  (black, red, yellow, white) or a cool ramp (black, blue, cyan, white) with 4x4 ordered dithering. Tune the ramps and
+  `LOGO_ROWS` / `LOGO_W` there. `MENU_TITLE_ROWS` follows `LOGO_ROWS`, and `menu.asm` (BBC branch) uses 28 screen rows.
 - Text: the A8 40x19 matrix (`BM_SCR` `$4800`) is flushed to 16-byte cells (two 4-pixel MODE 1 bytes per glyph line) from
   a 16-entry nibble table made from the row's ink / paper. Row colour is just the pixel values: logical 0 black,
   1 yellow, 2 white (the selected row), 3 red; a coloured paper (the story panel) is drawn as inverse pixels. There is no

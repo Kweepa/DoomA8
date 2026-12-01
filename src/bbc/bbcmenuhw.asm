@@ -1,10 +1,10 @@
 ; BBC menu hardware layer (sourced by menu.asm when PLATFORM = PLAT_BBC).
-; Screen: 25 rows x 640 bytes in SHADOW RAM at BM_SH ($3000, ACCCON D), CRTC at 2 MHz.
-; Rows 0-6 MODE 2 (the logo, 16 logical colours: the A8 per-scanline colours are baked into the
-; pixels by build_bbc.py). Rows 7-24 MODE 1 (text, 4 colours: black / yellow / white / red).
+; Screen: 28 rows x 640 bytes in SHADOW RAM at BM_SH ($3000, ACCCON D), CRTC at 2 MHz.
+; Rows 0-9 MODE 2 (the logo, 16 logical colours: the A8 per-scanline colours are baked into the
+; pixels by build_bbc.py). Rows 10-27 MODE 1 (text, 4 colours: black / yellow / white / red).
 ; Text is the A8 40x19 character matrix (BM_SCR) flushed to 16-byte glyph cells every frame;
 ; the ink / paper of a row is just the pixel values used to draw it, so there is no per-row
-; palette work: one MODE 2 -> MODE 1 switch (ULA mode + palette) in the blank row 7.
+; palette work: one MODE 2 -> MODE 1 switch (ULA mode + palette) in the blank row 10.
 ; The shadow screen is only reachable with ACCCON X set, which hides main RAM $3000-$7FFF (menu
 ; code and data), so every screen write goes through small routines kept in low RAM (BM_LEAF).
 !source "bbc/bbchw.asm"
@@ -12,23 +12,23 @@
 !source "uifont_data.asm"
 !zone bbcmenuhw
 
-BM_SCR		= $4800			; A8_SCR: 19 rows x 40 font indices
-BM_LAST		= $4C00			; what the screen shows for each text cell
+BM_SCR		= $5000			; A8_SCR: 19 rows x 40 font indices
+BM_LAST		= $5400			; what the screen shows for each text cell
 BM_SH		= $3000			; shadow screen
 BM_STAGE	= $0B00			; 16-byte cell staged here (low RAM), copied by bm_leaf_copy16
 BM_ACC_PLAY	= $0B10			; ACCCON: display shadow, CPU on main RAM
 BM_ACC_DRAW	= $0B11			; ACCCON: display shadow, CPU on the shadow screen
 BM_LEAF		= $0B20			; screen-writing routines run from here
 A8_TEXT0	= MENU_TITLE_ROWS
-A8_ROWS		= 24
+A8_ROWS		= 28
 MENU_FONT_B	= uifont_udgs + 32 * 8
-MUS_BSS		= $4800
+MUS_BSS		= $5000
 bm_sl		= $f0			; zero page (not $fc: MOS IRQ A-save)
 bm_sh		= $f1
 bm_dl		= $f2
 bm_dh		= $f3
 
-; Mode switch lands in the middle of row 7 (blank in both modes): lines from the first displayed line.
+; Mode switch lands in the middle of row 10 (blank in both modes): lines from the first displayed line.
 VS_TO_DISP	= 64
 VS_LAT		= 3*64
 D0		= (VS_TO_DISP + A8_TEXT0*8 + 3)*64 - VS_LAT
@@ -206,7 +206,7 @@ a8_init_vic
 	sta UV_IER
 	cli
 	rts
-bm_crtc		!byte 127, 80, 98, $28, 38, 0, 25, 31, 0, 7, $20, 0, >(BM_SH/8), <(BM_SH/8)
+bm_crtc		!byte 127, 80, 98, $28, 38, 0, A8_ROWS, 31, 0, 7, $20, 0, >(BM_SH/8), <(BM_SH/8)
 
 ; --- IRQ -----------------------------------------------------------------------
 ; vsync: MODE 2 for the logo rows; one T1 shot in the blank row 7 switches to MODE 1.
@@ -265,7 +265,7 @@ a8_clear_all
 	sta bm_dl
 	lda #>BM_SH
 	sta bm_dh
-	ldx #63				; 25 rows * 640 = 16000 bytes
+	ldx #(A8_ROWS * 640) / 256	; 28 rows * 640 = 17920 bytes = 70 pages
 	jsr bm_leaf_fill
 	jmp bm_clear_text_rows
 a8_clear_screen
@@ -273,7 +273,7 @@ a8_clear_screen
 	sta bm_dl
 	lda #>(BM_SH + A8_TEXT0*640)
 	sta bm_dh
-	ldx #45				; 18 rows * 640 = 11520 bytes
+	ldx #((A8_ROWS - A8_TEXT0) * 640) / 256	; the text rows (18 * 640 = 45 pages)
 	jsr bm_leaf_fill
 bm_clear_text_rows
 	lda #<BM_SCR
@@ -716,8 +716,8 @@ bm_g	!word 0
 bm_dl2	!byte 0
 bm_dh2	!byte 0
 bm_sv	!word 0
-bm_rowlo	!for r, 0, 24 { !byte <(BM_SH + r*640) }
-bm_rowhi	!for r, 0, 24 { !byte >(BM_SH + r*640) }
+bm_rowlo	!for r, 0, A8_ROWS { !byte <(BM_SH + r*640) }
+bm_rowhi	!for r, 0, A8_ROWS { !byte >(BM_SH + r*640) }
 
 ; No cursor glyph on the BBC: the selected row is shown in white (a8_stamp_cursor is a no-op).
 a8_stamp_cursor

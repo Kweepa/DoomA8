@@ -276,7 +276,7 @@ print_msg
 	inx
 	bne -
 +	rts
-msg	!text 22, 7, "Init DOOM refresh daemon", 0
+msg	!text 13, 10, "Init DOOM refresh daemon", 0
 
 osf_blk
 osf_name	!word 0
