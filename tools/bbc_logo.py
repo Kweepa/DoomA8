@@ -51,7 +51,8 @@ def load(width: int, height: int, gain: float = 1.0) -> Image.Image:
 BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 # (position, BBC colour) stops along the luminance ramp; adjacent stops are mixed with ordered dither.
 WARM = [(0.00, 0), (0.30, 1), (0.62, 3), (1.00, 7)]  # black, red, yellow, white
-COOL = [(0.00, 0), (0.45, 4), (0.85, 6), (1.00, 7)]  # black, blue, cyan, white
+COOL = [(0.00, 0), (0.20, 4), (0.60, 6), (1.00, 7)]  # black, blue, cyan, white (blue early: little black)
+COOL_GAMMA = 0.75  # lifts the dark blue-greys of the circuit texture towards blue / cyan
 
 
 def ramp(stops: list[tuple[float, int]], t: float, thr: float) -> int:
@@ -75,7 +76,10 @@ def dither(im: Image.Image) -> list[list[int]]:
                 continue
             thr = (BAYER4[y % 4][x % 4] + 0.5) / 16
             stops = COOL if b > r * 0.95 and b >= g * 0.9 else WARM
-            out[y][x] = ramp(stops, lum / 255, thr)
+            t = lum / 255
+            if stops is COOL:
+                t = t ** COOL_GAMMA
+            out[y][x] = ramp(stops, t, thr)
     return out
 
 
