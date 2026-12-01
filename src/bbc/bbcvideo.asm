@@ -29,8 +29,8 @@ vp_row_lo	!fill VP_ROWS, 0	; draw buffer, set by set_draw_ptrs
 vp_row_hi	!fill VP_ROWS, 0
 
 ; R12/R13 for each buffer (address / 8).
-buf_r12		!byte >(BUF_A/8), >(BUF_B/8)
-buf_r13		!byte <(BUF_A/8), <(BUF_B/8)
+buf_r12		!byte >(BUF_A/8), >(BUF_B/8), >(CARD_B/8)
+buf_r13		!byte <(BUF_A/8), <(BUF_B/8), <(CARD_B/8)
 
 ; CRTC: MODE 4/5 timing, 25 displayed rows, vsync row 31, no interlace, no cursor.
 crtc_tab	!byte 63, 40, 49, $24, 38, 0, BUF_ROWS, 31, 0, 7, $20, 0, >(BUF_A/8), <(BUF_A/8)
@@ -132,19 +132,6 @@ bbc_blank_screen
 	lda #$30
 	sta CRTC_D
 	rts
-
-; Entering card: hud_enter_rows wrote rows 0-1. Viewport and lower HUD bands go
-; black (A8 shows only those two rows through enter_dl).
-bbc_enter_view
-	lda #1				; lower HUD bands off, viewport shows the map card
-	sta view_hide
-	jmp bbc_map_card
-
-bbc_game_view
-	lda #0
-	sta view_hide
-	jsr bbc_card_end
-	jmp apply_room_palette		; the card changed the viewport colours
 
 ; Load failure: whole screen red, no split.
 bbc_fail_colour

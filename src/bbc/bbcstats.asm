@@ -392,7 +392,7 @@ st_roll_time
 	lda st_tc+1
 	sta st_hi
 	jsr st_mmss
-	lda #20
+	lda #22
 	ldx #14
 	jsr st_at
 	lda st_tc+2
@@ -465,6 +465,10 @@ bbc_level_stats
 	lda #BBC_RED
 	sta vp_col+2
 	sta vp_col+3
+	lda #<BUF_A
+	sta sgl_bl
+	lda #>BUF_A
+	sta sgl_bh
 	lda #4
 	sta view_hide
 	lda #0
@@ -486,7 +490,7 @@ bbc_level_stats
 	sbc st_sy
 	lsr
 	tax
-	lda #6
+	lda #0
 	jsr st_at
 	ldy #0
 .ls_nm
@@ -501,7 +505,7 @@ bbc_level_stats
 .ls_nd
 	lda #3
 	sta sgl_c
-	lda #7
+	lda #2
 	ldx #6
 	jsr st_at
 	lda #<st_s_fin
@@ -528,12 +532,12 @@ bbc_level_stats
 	jsr st_release
 	lda #0
 	sta st_skip
-	lda #10
+	lda #6
 	sta st_row
 	lda st_pk
 	sta st_tg
 	jsr st_roll_pct
-	lda #12
+	lda #10
 	sta st_row
 	lda st_pi
 	sta st_tg
@@ -553,14 +557,12 @@ bbc_level_stats
 	beq .ls_wt
 	lda #0
 	sta in_fire
-	lda #0
-	sta view_hide
-	rts
+	rts				; view_hide stays 4: the map card follows (bbc_map_card clears it)
 
 ; Doom E1 par times, seconds.
 st_par	!byte 30, 75, 120, 90, 165, 180, 180, 30
 ; Labels: row, column, text.
-st_lrow	!byte 10, 12, 14, 18, 20
+st_lrow	!byte 6, 10, 14, 18, 22
 st_lcol	!byte 3, 3, 3, 3, 3
 st_lsl	!byte <st_s_kills, <st_s_items, <st_s_secret, <st_s_time, <st_s_par
 st_lsh	!byte >st_s_kills, >st_s_items, >st_s_secret, >st_s_time, >st_s_par
@@ -572,34 +574,34 @@ st_s_time	!text "time",0
 st_s_par	!text "par",0
 
 ; ---- Entering card map -------------------------------------------------
-; The map bitmap is on the disc (MAP1 / MAP2, tools/bbc_genmap.py), loaded into both
-; viewport buffers while the display is off. Splat (red disc) on every finished level;
-; the arrow ("you are here") is drawn in buffer 1 only and the show buffer flips, so it
-; blinks with no erase. No map file: the plain entering card.
-; Called every card frame (loader.asm hold loop): arrow on 20 frames of 32.
-bbc_card_tick
-	lda mc_on
-	beq .ct_rts
-	inc mc_t
-	lda mc_t
-	and #31
-	cmp #20
-	lda #0
-	bcs +
-	lda #1
-+	sta show_buf
-.ct_rts
-	rts
+; The map card is a disc overlay (tools/bbc_genmap.py, src/bbc/bbcmapov.asm): MAPC (code, node
+; table, sprites, names) loads over the LO pure span, MAPD (the 1 bpp map, 4000 B) into the free
+; heap, while the stats page stays up. It runs from next_level, after the stats and before the next level loads, so the old
+; level's heap is dead. No map PNG, no files: nothing happens.
+!source "bbcmap_flag.asm"
 
-; bbc_game_view: back to the play buffers (A shows, B draws).
-bbc_card_end
-	lda mc_on
-	beq .ce_rts
+bbc_map_card
+!if MAP_PRESENT = 1 {
+	lda level_num			; the level just finished; the last one has no "entering"
+	cmp #MAP_NLEVELS
+	bcs .mc_rts
+	lda #'C'
+	ldx #<QS_OVL
+	ldy #>QS_OVL
+	jsr bbc_map_io
+	bcs .mc_fail
+	lda #'D'
+	ldx #<end_game
+	ldy #>end_game
+	jsr bbc_map_io
+	bcs .mc_fail
+	jsr a8_nmi_on
+	jsr QS_OVL
+.mc_fail
+	jsr bbc_qs_restore_leaves
+	jsr a8_nmi_on
+}
+.mc_rts
 	lda #0
-	sta mc_on
-	sta show_buf
-	lda #1
-	sta draw_buf
-	jmp set_draw_ptrs
-.ce_rts
+	sta view_hide			; back to the split screen (the overlay clears it too)
 	rts

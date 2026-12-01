@@ -124,8 +124,6 @@ mod_cheats
 !source "cheats.asm"
 mod_loader
 !source "loader.asm"
-mod_mapcard
-!source "bbc/bbcmapcard.asm"
 seg_swr_end
 }
 !if seg_swr_end > $C000 {

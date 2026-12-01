@@ -1,5 +1,6 @@
 - use a circle instead of a triangle for fireballs/rockets (see code in c:\dev\NebulaSkip)
 - when enemies are hit with shotgun, rockets, or barrel damage push them back in the direction of the hit over 500ms. distance depends on damage. the push shouldn't affect their animation. if they are trying to locomote, add the push and locomote together
+- if they are killed, rotate them to face the damage (eg face the player if the player shot them or chainsawed them, or face the exploding barrel)
 - add the stats screen at the end of the level
 - if there's room, would like the map screen too. we'll most likely have to redraw the map screen with lines and simple colours
 - add the same switch press sound as the GBC game does when hitting the end level switch

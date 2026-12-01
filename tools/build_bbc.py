@@ -353,6 +353,21 @@ def build_qsave(lab: dict[str, int]) -> None:
     print(f"QSAVE ${lab['QS_OVL']:04X}-${end:04X} (span to ${lab['BBC_QS_END']:04X})")
 
 
+MAP_SYMS = ["QS_OVL", "end_game", "bbc_stat_glyph", "sgl_c", "show_buf", "view_hide", "vp_col", "level_num",
+            "frame_flag", "in_fire", "den_arm", "src_ptr", "init_ptr", "dst_ptr", "ACCCON", "ACC_DRAW", "ACC_PLAY",
+            "BUF_A", "CARD_B", "CARD_ROWS", "CRTC_A", "CRTC_D", "sgl_bl", "sgl_bh", "BBC_BLACK", "BBC_WHITE", "BBC_RED"]
+
+
+def build_map_overlay(lab: dict[str, int]) -> None:
+    """MAPC (src/bbc/bbcmapov.asm at QS_OVL) with the game's symbols; only when a map PNG made MAPD."""
+    if not (OUT / "MAPD.bin").exists():
+        (OUT / "MAPC.bin").unlink(missing_ok=True)
+        return
+    (OUT / "mapsyms.asm").write_text("".join(f"{n} = ${lab[n]:02X}\n" if lab[n] < 256 else f"{n} = ${lab[n]:04X}\n" for n in MAP_SYMS))
+    acme("bbc/bbcmapov.asm", OUT / "MAPC.bin")
+    print(f"MAPC  {(OUT / 'MAPC.bin').stat().st_size} B at ${lab['QS_OVL']:04X}, MAPD {(OUT / 'MAPD.bin').stat().st_size} B")
+
+
 def gate(lab: dict[str, int]) -> list[str]:
     errs = []
     if lab["seg_lo_end"] > 0x3000:
@@ -405,6 +420,7 @@ def main() -> int:
     gsw = segment(lab, game, "seg_swr", "phys_swr")
     hzl = hazel_image(lab, game)
     build_qsave(lab)
+    build_map_overlay(lab)
     banks, report = data_banks(lab)
     acme("bbc/bbcboot.asm", OUT / "boot.bin", OUT / "boot.lbl")
     tool("bbc_genmusic.py", str(OUT / "music_bbc.asm"))
@@ -429,9 +445,9 @@ def main() -> int:
         SsdFile("GLO", glo, LOCODE, LOCODE),
         SsdFile("EDATA", edata, 0x0701, 0x0701),
     ]
-    for nm in ("MAP1", "MAP2"):
-        if (OUT / (nm + ".bin")).exists():
-            files.append(SsdFile(nm, (OUT / (nm + ".bin")).read_bytes(), 0x0E00, 0x0E00))
+    if (OUT / "MAPC.bin").exists():
+        files.append(SsdFile("MAPC", (OUT / "MAPC.bin").read_bytes(), lab["QS_OVL"], lab["QS_OVL"]))
+        files.append(SsdFile("MAPD", (OUT / "MAPD.bin").read_bytes(), lab["end_game"], lab["end_game"]))
     ssd = ROOT / "doombbc.ssd"
     write_ssd(ssd, files, title="DOOM", boot_opt=2)
 

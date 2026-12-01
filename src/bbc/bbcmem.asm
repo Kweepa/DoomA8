@@ -95,6 +95,8 @@ sgl_t	= KB_BSS + 89
 sgl_g	= KB_BSS + 90
 sgl_n	= KB_BSS + 91
 sgl_o	= KB_BSS + 92
+sgl_bl	= KB_BSS + 93		; target buffer base (BUF_A / BUF_B)
+sgl_bh	= KB_BSS + 94
 
 ; HAZEL $C000-$CD3F: same relative layout as the A8 tables.
 sqlo		= $C000

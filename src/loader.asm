@@ -1121,6 +1121,7 @@ play_up2
 	jsr hud_keys
 	jmp a8_nmi_on
 
+!if PLATFORM = PLAT_A8 {
 ; "entering" / map name, centered, for ENTER_HOLD_MS. NMI is on and
 ; den_arm is 1. Death and quickload do not call this.
 ENTER_HOLD_MS	= 2000
@@ -1199,11 +1200,12 @@ enter_card
 	lda vbi_count_h
 	sta vbi_last_h
 	jmp a8_nmi_on
-
+}
 
 next_level
 !if PLATFORM = PLAT_BBC {
 	jsr bbc_level_stats
+	jsr bbc_map_card
 }
 	inc level_num
 	lda level_num
@@ -1215,7 +1217,9 @@ next_level
 	bcs episode_done
 	lda #1
 	sta den_arm				; DEN stays off until the next published frame
+!if PLATFORM = PLAT_A8 {
 	jsr enter_card
+}
 	rts
 
 episode_done

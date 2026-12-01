@@ -176,6 +176,7 @@ hud_stax
 	rts
 hud_ch	!byte 0
 
+!if PLATFORM = PLAT_A8 {
 ; Rows 0 and 1 while DMA is off. The blank line between them is enter_dl.
 ; "entering" is 8 wide, so the column is (40-8)/2.
 hud_enter_rows
@@ -230,6 +231,7 @@ hud_enter_rows
 	bcc .er_cp
 .er_done
 	rts
+}
 
 ; Row 0: R/P/K/D/C/U milliseconds. D is unused (lines are inside K).
 ; C is clear. U is everything after the last clip.

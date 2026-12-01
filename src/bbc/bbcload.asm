@@ -422,14 +422,10 @@ qio_brk
 	jmp .done
 qio_brkv	!word 0
 
-; --- level-end map (MAP1 / MAP2 over OSFILE) ----------------------------------
-; Each file is 8 viewport character rows x 192 bytes (tools/bbc_genmap.py). The load goes
-; to the quicksave stage (the LO pure span, 1536 B of it); bbc_map_blit copies the rows
-; into both viewport buffers, then bbc_qs_restore_leaves puts the leaves back.
-MAP_STAGE	= QS_OVL
-map_nm		!text "MAP1", 13
-
-; A = '1' / '2'. C=1 if the file is missing or the disc is not there.
+; --- level-end map files over OSFILE -------------------------------------------
+; A = file suffix ("MAPC" overlay, "MAPD" map data), X/Y = load address. C=1 if the file
+; is missing or the disc is not there. Same MOS round trip as the quicksave slot.
+map_nm		!text "MAPC", 13
 bbc_map_io
 	sta map_nm+3
 	lda #<map_nm
@@ -437,8 +433,6 @@ bbc_map_io
 	lda #>map_nm
 	sta qio_bname+1
 	lda #$52
-	ldx #<MAP_STAGE
-	ldy #>MAP_STAGE
 	jsr bbc_qso_io
 	php
 	lda #<qio_name
@@ -447,51 +441,6 @@ bbc_map_io
 	sta qio_bname+1
 	plp
 	rts
-
-; A = first viewport character row (0 / 8): the staged 8 rows -> buffers A and B.
-bbc_map_blit
-	sta mb_row0
-	lda #ACC_DRAW
-	sta ACCCON
-	ldx #7
-.mb_r
-	lda mb_sl,x
-	sta src_ptr
-	lda mb_sh,x
-	sta src_ptr+1
-	txa
-	clc
-	adc mb_row0
-	sta mb_y
-	tay
-	lda vpa_lo,y
-	sta init_ptr
-	lda vpa_hi,y
-	sta init_ptr+1
-	jsr .mb_copy
-	ldy mb_y
-	lda vpb_lo,y
-	sta init_ptr
-	lda vpb_hi,y
-	sta init_ptr+1
-	jsr .mb_copy
-	dex
-	bpl .mb_r
-	lda #ACC_PLAY
-	sta ACCCON
-	rts
-.mb_copy
-	ldy #191
--	lda (src_ptr),y
-	sta (init_ptr),y
-	dey
-	cpy #$ff
-	bne -
-	rts
-mb_row0	!byte 0
-mb_y	!byte 0
-mb_sl	!for r, 0, 7 { !byte <(MAP_STAGE + r*192) }
-mb_sh	!for r, 0, 7 { !byte >(MAP_STAGE + r*192) }
 
 ; --- episode end ---------------------------------------------------------------
 ; loader.asm episode_done -> REBOOT_STUB -> reboot_game -> here. The A8 reloads

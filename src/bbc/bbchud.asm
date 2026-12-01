@@ -116,13 +116,14 @@ hud_glyph
 row320_lo	!for r, 0, HUD_ROWS-1 { !byte <(BUF_A + r*ROWB) }
 row320_hi	!for r, 0, HUD_ROWS-1 { !byte >(BUF_A + r*ROWB) }
 
-; Stats card text on the all-MODE 5 screen, buffer A only (the card shows buffer 0), (20 columns x 25 rows, 8x8 glyphs as two cells).
-; A = char, X = column 0..19, Y = row. sgl_c = ink: 1 white (logical 1), 3 red (logical 3 / 2).
+; Stats / map card text on the all-MODE 5 screen (20 columns x 25 rows), double height: a glyph fills
+; character rows Y and Y+1. A = char (printable ASCII), X = column 0..19, Y = row 0..23, sgl_c = ink
+; (1 white, 3 red, 2 hi plane only), sgl_bl/bh = buffer base. Uses ZP init_ptr / dst_ptr (modal screens).
 bbc_stat_glyph
 	stx sgl_x
 	sty sgl_y
 	sec
-	sbc #32				; printable ASCII only
+	sbc #32
 	ldy #0
 	sty sgl_h
 	asl
@@ -137,7 +138,7 @@ bbc_stat_glyph
 	lda sgl_h
 	adc #>bbc_font
 	sta .sgl_s+2
-	; dst = BUF + row * 320 + col * 16
+	; init_ptr = base + row * 320 + col * 16, dst_ptr = init_ptr + 8
 	lda sgl_y
 	asl
 	asl
@@ -146,7 +147,7 @@ bbc_stat_glyph
 	sta sgl_t
 	lsr
 	lsr
-	sta sgl_h
+	sta init_ptr+1
 	lda sgl_t
 	asl
 	asl
@@ -154,50 +155,90 @@ bbc_stat_glyph
 	asl
 	asl
 	asl
-	sta sgl_t
+	sta init_ptr
+	lda sgl_x
+	lsr
+	lsr
+	lsr
+	lsr
+	sta sgl_h
 	lda sgl_x
 	asl
 	asl
 	asl
 	asl
 	clc
-	adc sgl_t
-	sta sgl_t
-	bcc +
-	inc sgl_h
-+	lda sgl_x
-	lsr
-	lsr
-	lsr
-	lsr
-	clc
+	adc init_ptr
+	sta init_ptr
+	lda init_ptr+1
 	adc sgl_h
-	adc #>BUF_A
-	sta .sgl_a+2
-	sta .sgl_a2+2
-	lda sgl_t
-	sta .sgl_a+1
+	sta init_ptr+1
 	clc
+	lda init_ptr
+	adc sgl_bl
+	sta init_ptr
+	lda init_ptr+1
+	adc sgl_bh
+	sta init_ptr+1
+	clc
+	lda init_ptr
 	adc #8
-	sta .sgl_a2+1
+	sta dst_ptr
+	lda init_ptr+1
+	adc #0
+	sta dst_ptr+1
 	lda #ACC_DRAW
 	sta ACCCON
-	ldy #7
-.sgl_l
-.sgl_s	lda $ffff,y
+	lda #0
 	sta sgl_g
+.sgl_l
+	ldy sgl_g
+.sgl_s	lda $ffff,y
+	sta sgl_t
 	lsr
 	lsr
 	lsr
 	lsr
 	jsr .sgl_ex
-.sgl_a	sta $ffff,y
-	lda sgl_g
+	pha				; left cell byte
+	lda sgl_t
 	and #15
 	jsr .sgl_ex
-.sgl_a2	sta $ffff,y
+	sta sgl_t			; right cell byte
+	lda sgl_g
+	and #3
+	asl
+	tay
+	lda sgl_t
+	sta (dst_ptr),y
+	iny
+	sta (dst_ptr),y
+	pla
+	sta (init_ptr),y
 	dey
-	bpl .sgl_l
+	sta (init_ptr),y
+	lda sgl_g
+	cmp #3
+	bne .sgl_n3
+	clc				; second character row
+	lda init_ptr
+	adc #<320
+	sta init_ptr
+	lda init_ptr+1
+	adc #>320
+	sta init_ptr+1
+	clc
+	lda dst_ptr
+	adc #<320
+	sta dst_ptr
+	lda dst_ptr+1
+	adc #>320
+	sta dst_ptr+1
+.sgl_n3
+	inc sgl_g
+	lda sgl_g
+	cmp #8
+	bcc .sgl_l
 	lda #ACC_PLAY
 	sta ACCCON
 	rts
