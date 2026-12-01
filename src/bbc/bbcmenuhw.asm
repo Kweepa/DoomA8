@@ -10,6 +10,7 @@
 !source "bbc/bbchw.asm"
 !source "menu_title.asm"
 !source "uifont_data.asm"
+!source "bbc_cursor.asm"		; bm_cursp: the skull cursor cells (tools/gen_bbc_cursor.py)
 !zone bbcmenuhw
 
 BM_SCR		= $0400			; low RAM (free while the menu runs), 3 pages			; A8_SCR: 19 rows x 40 font indices
@@ -20,6 +21,7 @@ BM_ACC_PLAY	= $0C10			; ACCCON: display shadow, CPU on main RAM
 BM_ACC_DRAW	= $0C11			; ACCCON: display shadow, CPU on the shadow screen
 BM_LEAF		= $0C20			; screen-writing routines run from here
 A8_TEXT0	= MENU_TITLE_ROWS
+A8_CUR_CH0	= 96			; text-matrix codes 96-104: the 3x3 skull cells
 A8_ROWS		= 28
 MENU_FONT_B	= uifont_udgs + 32 * 8
 bm_sl		= $f0			; zero page (not $fc: MOS IRQ A-save)
@@ -71,6 +73,7 @@ a8_blit_nd
 
 ; Text pages call this: no cursor (the skull cells are erased on the next frame).
 a8_menu_blank
+	jsr bm_cur_off
 	lda #0
 	sta hint_spr_en
 	sta cursor_spr_en
@@ -637,6 +640,28 @@ bm_pm	!for v, 0, 3 { !for p, 0, 3 { !byte ((v >> 1) << (7 - p)) | ((v & 1) << (3
 
 ; A = font index, cell (bm_fr, bm_fc).
 bm_glyph
+	cmp #A8_CUR_CH0
+	bcc @font
+	cmp #A8_CUR_CH0 + 9
+	bcs @font
+	sec
+	sbc #A8_CUR_CH0
+	asl
+	asl
+	asl
+	asl
+	sta @cs + 1
+	lda cursor_frame
+	clc
+	adc #>bm_cursp
+	sta @cs + 2
+	ldx #15
+@cs	lda $ffff,x
+	sta BM_STAGE,x
+	dex
+	bpl @cs
+	jmp @addr
+@font
 	sta bm_g
 	lda #0
 	sta bm_g+1
@@ -670,6 +695,7 @@ bm_glyph
 	sta BM_STAGE+8,x
 	dex
 	bpl .gs
+@addr
 	; cell address = BM_SH + (row + A8_TEXT0) * 640 + col * 16
 	lda bm_fr
 	clc
@@ -717,9 +743,115 @@ bm_sv	!word 0
 bm_rowlo	!for r, 0, A8_ROWS { !byte <(BM_SH + r*640) }
 bm_rowhi	!for r, 0, A8_ROWS { !byte >(BM_SH + r*640) }
 
-; No cursor glyph on the BBC: the selected row is shown in white (a8_stamp_cursor is a no-op).
+; Skull cursor: 3x3 cells of the text matrix (codes A8_CUR_CH0..+8, drawn by bm_glyph from bm_cursp) with the
+; A8's placement: the skull's top is 6 px above the selected row, so its cells are rows cursor_row-1..+1, columns
+; cursor_col..+2. Cells that hold real text are left alone. Called after every item change and every frame.
 a8_stamp_cursor
+	lda cursor_spr_en
+	bne @on
 	rts
+@on
+	lda cursor_row
+	sec
+	sbc #1
+	cmp bm_cur_orow
+	bne @mv
+	lda cursor_col
+	cmp bm_cur_ocol
+	beq @same
+@mv
+	jsr bm_cur_off
+@same
+	lda cursor_row
+	sec
+	sbc #1
+	sta bm_cur_orow
+	lda cursor_col
+	sta bm_cur_ocol
+	lda #A8_CUR_CH0
+	jsr bm_cur_cells
+	lda cursor_frame
+	sta bm_cur_fr
+	rts
+
+bm_cur_off
+	lda bm_cur_orow
+	cmp #$ff
+	beq @x
+	lda #0
+	jsr bm_cur_cells
+	lda #$ff
+	sta bm_cur_orow
+@x	rts
+
+; A = first cell code, or 0 to clear the cursor cells at bm_cur_orow / bm_cur_ocol. Changing the animation frame
+; marks the cells unseen so the flush redraws them.
+bm_cur_cells
+	sta bm_cc
+	lda #0
+	sta bm_cr
+@r
+	lda bm_cur_orow
+	clc
+	adc bm_cr
+	cmp #A8_TEXT0
+	bcc @nr
+	cmp #A8_ROWS
+	bcs @nr
+	jsr bm_scr_row2
+	ldx #0
+@c
+	txa
+	clc
+	adc bm_cur_ocol
+	cmp #40
+	bcs @nr
+	tay
+	lda (bm_dl),y
+	beq @w
+	cmp #A8_CUR_CH0
+	bcc @nc
+	cmp #A8_CUR_CH0 + 9
+	bcs @nc
+@w
+	lda bm_cc
+	beq @st
+	clc
+	adc bm_cr
+	adc bm_cr
+	adc bm_cr
+	stx bm_ct
+	adc bm_ct
+@st
+	sta (bm_dl),y
+	lda cursor_frame
+	cmp bm_cur_fr
+	beq @nc
+	lda bm_dh
+	pha
+	clc
+	adc #>(BM_LAST - BM_SCR)
+	sta bm_dh
+	lda #$ff
+	sta (bm_dl),y
+	pla
+	sta bm_dh
+@nc
+	inx
+	cpx #3
+	bcc @c
+@nr
+	inc bm_cr
+	lda bm_cr
+	cmp #3
+	bcc @r
+	rts
+bm_cur_orow	!byte $ff
+bm_cur_ocol	!byte 0
+bm_cur_fr	!byte 0
+bm_cc		!byte 0
+bm_cr		!byte 0
+bm_ct		!byte 0
 
 ; --- frame wait, input, exit ---------------------------------------------------------
 ; Callers count frames in X / Y (wait_frames_x): preserve both.
@@ -753,6 +885,10 @@ bm_wait_frame_body
 	lda #0
 	sta cursor_frame
 .draw
+	lda cursor_spr_en
+	beq @nocur
+	jsr a8_stamp_cursor
+@nocur
 	jsr bm_flush
 	rts
 

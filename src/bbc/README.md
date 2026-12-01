@@ -88,7 +88,10 @@ change waits forever for a vsync).
   a 16-entry nibble table made from the row's ink / paper. Row colour is just the pixel values: logical 0 black,
   1 yellow, 2 white (the selected row), 3 red; a coloured paper (the story panel) is drawn as inverse pixels. There is no
   per-row palette work. `a8_note_col` redraws a row whose colours change.
-- Cursor: none; the selected row is white.
+- Cursor: the A8 skull (`ui/m_skull_c64.png` / `m_skull2_c64.png`, 20x19) as 3x3 MODE 1 cells (`tools/gen_bbc_cursor.py`,
+  yellow bone, white highlights, red shading, eyes open every 20 frames). The cells are text-matrix codes 96-104;
+  `bm_glyph` draws them from `bm_cursp` instead of the font. Placement as the A8: rows `cursor_row-1..+1`,
+  columns `cursor_col..+2`, cells holding text are left alone.
 - Keys: cursors, Return/Space, Escape. Quit does `*BASIC`. The hint bar is text only (no key sprites).
 - Menu music (`bbcmusic.asm`) is an empty stub; joystick/AMX input is Phase 8.
 - Debugging recipe that found most of the bugs: run the assembled menu in py65 from a RAM image captured at
@@ -99,8 +102,8 @@ change waits forever for a vsync).
 `tools/bbc_genmusic.py` re-targets the A8 tune (the same SID emulation and LZ stream as `genpokey.py`) to the SN76489:
 three tone channels (10-bit period, N = 125000 / f, notes below 122 Hz folded up octaves) plus the noise channel for noise
 voices. `src/bbc/bbcmusic.asm` is `a8music.asm` with an SN write stage; `bm_irq` calls `a8_music_tick` every vsync
-(about 600 cycles). The tune data (5.2 KB) is part of the menu image, so the state page is at `$6400` and the 4 KB
-LZ ring at `$6500-$74FF`; the boot stub moved to `$7500`. The text matrices live in low RAM (`BM_SCR` `$0400`,
+(about 600 cycles). The tune data (5.2 KB) is part of the menu image, so the state page is at `$6C00` and the 2 KB
+LZ ring at `$6D00-$74FF` (the generator packs with a 2 KB window); the boot stub moved to `$7500`. The text matrices live in low RAM (`BM_SCR` `$0400`,
 `BM_LAST` `$0900`, clear of `$08FC-$08FF` where the menu keeps `level_num` / `effects_vol` / `game_complete` /
 `difficulty`). Checked by running the 6502 player in py65 against the generator's own decode (0 mismatching ticks) and by
 tracing System VIA accesses in BeebEm; not yet by ear.

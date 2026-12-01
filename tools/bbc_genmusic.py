@@ -26,6 +26,7 @@ BBC_VBI_HZ = 1000000.0 / (312 * 64)          # 50.08 Hz: 312 lines of 64 us
 SN_HZ = 125000.0                              # 4 MHz / 32
 NOISE_HZ = (7812.5, 3906.25, 1953.125)        # NF 0..2: 4 MHz / (32 * 16 / 32 / 64)
 BUDGET = 12000
+RING_BYTES = 2048                             # LZ window = the player's ring (src/bbc/bbcmusic.asm MUS_RING_PAGES)
 UP = [int(v) for v in os.environ.get("BBC_UP", "1,1,0").split(",")]   # extra octaves up per voice. Default bass +1 and riff +1: the 122 Hz tone floor folds the riff (E2) onto the lead's
 # pitch (E3), which turns the original's octave jump into a repeated note (an echo); +1 keeps them an octave apart
 ECHO_MAX = int(os.environ.get("BBC_ECHO", "0"))      # drop notes whose sustain nibble is 1..ECHO_MAX (the tune's quiet echo voice)
@@ -125,7 +126,7 @@ def main():
     cols = build_columns(intro + body, insts)
     s_intro = gp.sparse_encode(cols[:ni])
     s_loop = gp.sparse_encode(cols[ni:], full_first=True)
-    tokens = gp.pack_stream(s_intro, s_loop, gp.RING_BYTES - 1)
+    tokens = gp.pack_stream(s_intro, s_loop, RING_BYTES - 1)
     got = decode_ticks(tokens)
     norm = lambda c: tuple(c[:4]) + tuple(x & 0x7F for x in c[4:])
     want = [norm(c) for c in cols] + [norm(c) for c in cols[ni:]]

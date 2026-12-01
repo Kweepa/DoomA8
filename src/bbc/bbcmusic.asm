@@ -6,8 +6,9 @@
 ; Runs inside the IRQ: no ZP, no X/Y survive (bm_irq saves them). All state is address-only BSS below the ring.
 !zone bbcmusic
 
-MUS_BSS		= $6400			; one page of state (not in the PRG); the menu must end below it
-MUS_RING	= $6500			; 4 KB LZ ring ($6500-$74FF; the boot stub is at $7500)
+MUS_BSS		= $6c00			; one page of state (not in the PRG); the menu must end below it
+MUS_RING	= $6d00			; 2 KB LZ ring ($6D00-$74FF; the boot stub is at $7500)
+MUS_RING_PAGES	= 8
 
 mus_col		= MUS_BSS		; 7
 mus_ph		= MUS_BSS + 7		; 3: 0 attack, 1 decay / sustain, 2 release
@@ -376,7 +377,7 @@ mus_next
 	pha
 	inc .rd + 2
 	lda .rd + 2
-	cmp #(>MUS_RING) + $10
+	cmp #(>MUS_RING) + MUS_RING_PAGES
 	bne .rw
 	lda #>MUS_RING
 	sta .rd + 2
@@ -426,7 +427,7 @@ mus_next
 	sbc mus_tmp
 	cmp #>MUS_RING
 	bcs .rp
-	adc #$10
+	adc #MUS_RING_PAGES
 .rp
 	sta .rd + 2
 	jmp mus_next
@@ -456,7 +457,7 @@ mus_wr
 	pha
 	inc mus_wr + 2
 	lda mus_wr + 2
-	cmp #(>MUS_RING) + $10
+	cmp #(>MUS_RING) + MUS_RING_PAGES
 	bne .pw
 	lda #>MUS_RING
 	sta mus_wr + 2

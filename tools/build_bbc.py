@@ -407,10 +407,11 @@ def main() -> int:
     banks, report = data_banks(lab)
     acme("bbc/bbcboot.asm", OUT / "boot.bin", OUT / "boot.lbl")
     tool("bbc_genmusic.py", str(OUT / "music_bbc.asm"))
+    tool("gen_bbc_cursor.py", str(OUT / "bbc_cursor.asm"))
     acme("menu.asm", OUT / "menu.bin", OUT / "menu.lbl")
     ml = labels(OUT / "menu.lbl")
-    if ml["end_menu"] > 0x6400:
-        sys.exit(f"menu ends ${ml['end_menu']:04X}, past $6400")
+    if ml["end_menu"] > 0x6C00:
+        sys.exit(f"menu ends ${ml['end_menu']:04X}, past $6C00")
     menu = (OUT / "menu.bin").read_bytes()
     boot = (OUT / "boot.bin").read_bytes()
     edata = payload(ROOT / "enemydata.prg")

@@ -1786,6 +1786,6 @@ menu_str_hi
 end_menu = *
 
 	!if  end_menu >= MUS_BSS {
-		!error "Menu overlaps the music state / ring ($6F00-$7FFF, bitmap at $8000); end=$", end_menu
+		!error "Menu overlaps the music state / ring (A8: $6F00-$7FFF, bitmap at $8000); end=$", end_menu
 	}
 
