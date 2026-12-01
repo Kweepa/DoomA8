@@ -390,6 +390,7 @@ def main() -> int:
     menu_data()
     font_bin()
     sn_table()
+    tool("bbc_genmap.py", str(OUT))
     seed_includes()
     acme("overlay.asm", OUT / "overlay.bin", OUT / "overlay.lbl")
     build_ai_banks()
@@ -428,6 +429,9 @@ def main() -> int:
         SsdFile("GLO", glo, LOCODE, LOCODE),
         SsdFile("EDATA", edata, 0x0701, 0x0701),
     ]
+    for nm in ("MAP1", "MAP2"):
+        if (OUT / (nm + ".bin")).exists():
+            files.append(SsdFile(nm, (OUT / (nm + ".bin")).read_bytes(), 0x0E00, 0x0E00))
     ssd = ROOT / "doombbc.ssd"
     write_ssd(ssd, files, title="DOOM", boot_opt=2)
 

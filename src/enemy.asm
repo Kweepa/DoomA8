@@ -209,7 +209,11 @@ eu_next
 .eu_done
 	lda #0
 	sta gunshot_wake
+!if PLATFORM = PLAT_BBC {
+	jmp enemy_push_tick
+} else {
 	rts
+}
 
 ; ------------------------------------------------------------------
 ; Advance one anim frame for all non-gone enemies; handle one-shot ends.
@@ -1516,6 +1520,9 @@ damage_enemy
 	bcc .de_hp
 	jmp .de_rts
 .de_hp
+!if PLATFORM = PLAT_BBC {
+	jsr kb_hit
+}
 	lda en_hp,x
 	sec
 	sbc hit_dmg
@@ -1550,9 +1557,217 @@ damage_enemy
 	lda #CUE_WINCE
 	jmp enemy_play_cue
 .de_kill
+!if PLATFORM = PLAT_BBC {
+	jsr kb_face
+}
 	jmp kill_enemy
 .de_rts
 	rts
+
+!if PLATFORM = PLAT_BBC {
+; Knockback: 7 push units = one cell, one cell per KB_TICK_MS, so a full push (31 -> 4
+; cells) takes about 500 ms. Independent of animation and of approach steps.
+KB_TICK_MS = 125
+KB_COST = 7
+!if ENEMY_MAX > 24 {
+	!error "kb_dp holds 24 enemies"
+}
+
+; X = enemy_idx. Resolves the damage source and queues a push (dmg_mode bit0).
+kb_hit
+	lda dmg_mode
+	bmi +
+	lda cam_xh
+	sta dmg_sx
+	lda cam_zh
+	sta dmg_sz
++	lda dmg_mode
+	and #1
+	beq .kh_rts
+	ldx enemy_idx
+	sec
+	+lda_mx en_x
+	sbc dmg_sx
+	sta rot0
+	sec
+	+lda_mx en_z
+	sbc dmg_sz
+	sta rot1
+	ora rot0
+	beq .kh_rts
+	jsr atan2_yaw
+	clc
+	adc #16
+	and #$e0
+	pha
+	ldx enemy_idx
+	lda kb_dp,x
+	and #$1f
+	sta kb_tmp
+	lda hit_dmg
+	lsr
+	clc
+	adc kb_tmp
+	cmp #32
+	bcc +
+	lda #31
++	sta kb_tmp
+	pla
+	ora kb_tmp
+	sta kb_dp,x
+	lda kb_any
+	bne .kh_rts
+	sta kb_acc_l
+	sta kb_acc_h
+	lda #1
+	sta kb_any
+.kh_rts
+	ldx enemy_idx
+	rts
+
+; Killed: face the damage source (kb_hit resolved dmg_sx/dmg_sz).
+kb_face
+	ldx enemy_idx
+	sec
+	lda dmg_sx
+	+sbc_mx en_x
+	sta rot0
+	sec
+	lda dmg_sz
+	+sbc_mx en_z
+	sta rot1
+	ora rot0
+	beq +
+	jsr atan2_yaw
+	ldx enemy_idx
+	+sta_mx en_rot
++	ldx enemy_idx
+	rts
+
+; A = damage, X = enemy. Shotgun pellet: source is the player, pushes.
+damage_enemy_push
+	pha
+	lda #1
+	bne kb_dmg
+; A = damage, X = enemy. Blast at ent_wx/ent_wz (rocket splash, barrel): pushes.
+damage_enemy_blast
+	pha
+	lda ent_wx
+	sta dmg_sx
+	lda ent_wz
+	sta dmg_sz
+	lda #$81
+kb_dmg
+	sta dmg_mode
+	pla
+	jsr damage_enemy
+	lda #0
+	sta dmg_mode
+	rts
+
+enemy_push_tick
+	lda kb_any
+	beq .pt_rts
+	clc
+	lda kb_acc_l
+	adc dt_ms
+	sta kb_acc_l
+	lda kb_acc_h
+	adc dt_msh
+	sta kb_acc_h
+.pt_lp
+	lda kb_acc_h
+	bne .pt_go
+	lda kb_acc_l
+	cmp #KB_TICK_MS
+	bcc .pt_rts
+.pt_go
+	sec
+	lda kb_acc_l
+	sbc #KB_TICK_MS
+	sta kb_acc_l
+	lda kb_acc_h
+	sbc #0
+	sta kb_acc_h
+	jsr enemy_push_pass
+	lda kb_any
+	bne .pt_lp
+	sta kb_acc_l
+	sta kb_acc_h
+.pt_rts
+	rts
+
+; One cell for every enemy with a pending push. Clears kb_any when none are left.
+enemy_push_pass
+	lda #0
+	sta kb_any
+	tax
+.pp_lp
+	cpx map_nenemies
+	bcc .pp_go
+	rts
+.pp_go
+	lda kb_dp,x
+	and #$1f
+	beq .pp_n
+	cmp #KB_COST
+	bcs .pp_try
+	lda kb_dp,x			; remainder under one cell: drop it
+	and #$e0
+	sta kb_dp,x
+	jmp .pp_n
+.pp_try
+	lda en_state,x
+	cmp #EN_GONE
+	beq .pp_zero
+	+lda_mx en_room
+	cmp room_idx
+	bne .pp_n			; not in play: keep it pending
+	lda kb_dp,x
+	sec
+	sbc #KB_COST
+	sta kb_dp,x
+	stx enemy_idx
+	lda kb_dp,x
+	lsr
+	lsr
+	lsr
+	lsr
+	lsr
+	tay
+	clc
+	+lda_mx en_x
+	adc en_dx,y
+	sta col_x
+	clc
+	+lda_mx en_z
+	adc en_dz,y
+	sta col_z
+	jsr enemy_pos_ok
+	ldx enemy_idx
+	bcc .pp_zero			; blocked: stop pushing
+	lda col_x
+	+sta_mx en_x
+	lda col_z
+	+sta_mx en_z
+	lda proc_tmp2
+	+sta_mx en_y
+	jsr enemy_clamp_room
+	ldx enemy_idx
+	lda kb_dp,x
+	and #$1f
+	cmp #KB_COST
+	bcc .pp_n
+	lda #1
+	sta kb_any
+	jmp .pp_n
+.pp_zero
+	lda #0
+	sta kb_dp,x
+.pp_n
+	inx
+	jmp .pp_lp
+}
 
 ; Fist / chainsaw: first hittable enemy in room within PUNCH_HIT_R. C=1 hit.
 punch_try_kill
@@ -1892,7 +2107,11 @@ gun_hitscan
 	adc #SHOT_DMG_BASE		; 3..10 per pellet
 	ldx shot_hit_i
 	stx enemy_idx
+!if PLATFORM = PLAT_BBC {
+	jmp damage_enemy_push
+} else {
 	jmp damage_enemy
+}
 .sh_pel_rts
 	rts
 .sh_notpel

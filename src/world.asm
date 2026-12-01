@@ -1962,6 +1962,10 @@ fire_switch
 	beq .fs_trig
 	cmp #SW_DEST_END
 	bne .fs_rts
+!if PLATFORM = PLAT_BBC {
+	lda #SOUND_DOROPN		; as the GBC: the end switch is not silent
+	jsr play_sound
+}
 	pla				; drop this jsr
 	pla				; next_level returns to the bump or shot caller
 	jmp next_level
@@ -2655,7 +2659,11 @@ update_triggers
 	pha
 	tya
 	pha
+!if PLATFORM = PLAT_BBC {
+	jsr bbc_trig_enter
+} else {
 	jsr trig_enter
+}
 	pla
 	tay
 	pla

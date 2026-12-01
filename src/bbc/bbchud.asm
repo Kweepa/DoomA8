@@ -115,3 +115,105 @@ hud_glyph
 
 row320_lo	!for r, 0, HUD_ROWS-1 { !byte <(BUF_A + r*ROWB) }
 row320_hi	!for r, 0, HUD_ROWS-1 { !byte >(BUF_A + r*ROWB) }
+
+; Stats card text on the all-MODE 5 screen, buffer A only (the card shows buffer 0), (20 columns x 25 rows, 8x8 glyphs as two cells).
+; A = char, X = column 0..19, Y = row. sgl_c = ink: 1 white (logical 1), 3 red (logical 3 / 2).
+bbc_stat_glyph
+	stx sgl_x
+	sty sgl_y
+	sec
+	sbc #32				; printable ASCII only
+	ldy #0
+	sty sgl_h
+	asl
+	rol sgl_h
+	asl
+	rol sgl_h
+	asl
+	rol sgl_h
+	clc
+	adc #<bbc_font
+	sta .sgl_s+1
+	lda sgl_h
+	adc #>bbc_font
+	sta .sgl_s+2
+	; dst = BUF + row * 320 + col * 16
+	lda sgl_y
+	asl
+	asl
+	clc
+	adc sgl_y			; row * 5 (<= 120)
+	sta sgl_t
+	lsr
+	lsr
+	sta sgl_h
+	lda sgl_t
+	asl
+	asl
+	asl
+	asl
+	asl
+	asl
+	sta sgl_t
+	lda sgl_x
+	asl
+	asl
+	asl
+	asl
+	clc
+	adc sgl_t
+	sta sgl_t
+	bcc +
+	inc sgl_h
++	lda sgl_x
+	lsr
+	lsr
+	lsr
+	lsr
+	clc
+	adc sgl_h
+	adc #>BUF_A
+	sta .sgl_a+2
+	sta .sgl_a2+2
+	lda sgl_t
+	sta .sgl_a+1
+	clc
+	adc #8
+	sta .sgl_a2+1
+	lda #ACC_DRAW
+	sta ACCCON
+	ldy #7
+.sgl_l
+.sgl_s	lda $ffff,y
+	sta sgl_g
+	lsr
+	lsr
+	lsr
+	lsr
+	jsr .sgl_ex
+.sgl_a	sta $ffff,y
+	lda sgl_g
+	and #15
+	jsr .sgl_ex
+.sgl_a2	sta $ffff,y
+	dey
+	bpl .sgl_l
+	lda #ACC_PLAY
+	sta ACCCON
+	rts
+; A = 4-pixel mask -> MODE 5 byte for ink sgl_c (bit 0: low plane, bit 1: high plane).
+.sgl_ex
+	sta sgl_n
+	ldx sgl_c
+	and sgl_m1,x
+	sta sgl_o
+	lda sgl_n
+	asl
+	asl
+	asl
+	asl
+	and sgl_m2,x
+	ora sgl_o
+	rts
+sgl_m1	!byte 0, $0f, 0, $0f
+sgl_m2	!byte 0, 0, $f0, $f0

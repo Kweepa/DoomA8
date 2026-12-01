@@ -105,6 +105,8 @@ mod_elevator
 !source "elevator.asm"
 mod_door
 !source "door.asm"
+mod_bbcstats
+!source "bbc/bbcstats.asm"
 seg_main_end
 end_game = seg_main_end
 
@@ -122,6 +124,8 @@ mod_cheats
 !source "cheats.asm"
 mod_loader
 !source "loader.asm"
+mod_mapcard
+!source "bbc/bbcmapcard.asm"
 seg_swr_end
 }
 !if seg_swr_end > $C000 {
@@ -136,6 +140,8 @@ mod_item_mesh
 !source "item_mesh.asm"
 mod_mesh
 !source "mesh.asm"
+mod_circle
+!source "bbc/bbccircle.asm"
 seg_hz_end
 }
 !if seg_hz_end > $E000 {

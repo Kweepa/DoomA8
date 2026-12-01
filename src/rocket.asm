@@ -4,6 +4,16 @@
 !zone rocket
 
 init_rockets
+!if PLATFORM = PLAT_BBC {
+	ldx #23
+	lda #0
+.kbz
+	sta kb_dp,x
+	dex
+	bpl .kbz
+	sta kb_any
+	sta dmg_mode
+}
 	ldx #RKT_MAX - 1
 	lda #0
 .ig
@@ -652,7 +662,11 @@ rkt_splash
 	clc
 	adc #RKT_DMG_BASE
 	ldx enemy_idx
+!if PLATFORM = PLAT_BBC {
+	jsr damage_enemy_blast
+} else {
 	jsr damage_enemy
+}
 .gsp_n
 	ldx enemy_idx
 	inx
@@ -968,12 +982,31 @@ rkt_draw_one
 	sta yhi
 	jsr persp88
 	sta gdo_r
+!if PLATFORM = PLAT_BBC {
+	clc
+	lda gdo_cx
+	adc #SCREEN_CX
+	sta gc_cx
+	lda gdo_cxh
+	adc #0
+	sta gc_cxh
+	sec
+	lda #63
+	sbc gdo_cy
+	sta gc_cy
+	lda #0
+	sbc gdo_cyh
+	sta gc_cyh
+	jmp rkt_circle_sc
+} else {
 	jsr .gdo_tl
 	jsr .gdo_lr
 	jmp .gdo_rt
+}
 .gdo_rts
 	rts
 
+!if PLATFORM = PLAT_A8 {
 ; Centered space: top (cx, cy+r), left (cx−r, cy−r), right (cx+r, cy−r).
 .gdo_tl
 	lda gdo_cx
@@ -1059,6 +1092,7 @@ rkt_draw_one
 	adc #0
 	sta oy1h
 	jmp clip_draw_xy
+}
 
 gdo_cx	!byte 0
 gdo_cxh	!byte 0

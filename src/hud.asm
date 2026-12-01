@@ -4,6 +4,14 @@
 !zone hud
 
 init_hud
+!if PLATFORM = PLAT_BBC {
+	lda #0					; level stats restart with the level (not with every room stream)
+	sta st_secrets
+	sta st_ms_l
+	sta st_ms_h
+	sta st_tl
+	sta st_th
+}
 	; Seven stored rows, 280 bytes. Not sta $0200,x — hi $02 is the
 	; map reloc sentinel. The tail is $0300.
 	lda #<HUD_SCR

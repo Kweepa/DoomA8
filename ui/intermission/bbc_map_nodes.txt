@@ -1,0 +1,11 @@
+# BBC level-end map: node of each level E1M1..E1M8 in viewport hires coordinates (x 0..191, y 0..127).
+# Splat on every finished level, the "you are here" arrow points at the node of the next level.
+# Defaults: Doom's episode 1 lnodes scaled from 320x200 (x * 0.6, y * 0.64).
+111 105
+89 92
+41 78
+125 65
+70 57
+100 35
+43 36
+81 19

@@ -33,6 +33,27 @@ plot_pixel
 .pp_rts
 	rts
 
+; Red (blood %10) pixel, forced (not EOR, so mirrored circle points can coincide).
+; Same contract as plot_pixel: x0 0..95, y0 0..127 (caller clips).
+plot_red
+	lda #ACC_DRAW
+	sta ACCCON
+	jsr bbc_addr
+	lda x0
+	and #3
+	tax
+	lda (colptr),y
+	and bbc_red_keep,x
+	ora bbc_red,x
+	sta (colptr),y
+	lda #ACC_PLAY
+	sta ACCCON
+	rts
+bbc_red
+	!byte $80,$40,$20,$10
+bbc_red_keep
+	!byte $f7,$fb,$fd,$fe
+
 ; Ink (%11) for pixel 0..3 of a MODE 5 byte.
 bbc_pair
 	!byte $88,$44,$22,$11

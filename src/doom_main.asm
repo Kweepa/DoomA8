@@ -36,7 +36,14 @@ start
 	jsr play_up1
 	jsr init_weapon
 	jsr play_up2
+!if PLATFORM = PLAT_A8 {
 	jsr enter_card
+} else {
+	lda vbi_count_l				; BBC: no entering card before the first level
+	sta vbi_last_l
+	lda vbi_count_h
+	sta vbi_last_h
+}
 
 main
 	jsr poll_quick_keys			; Shift-S save / Shift-L load; view stays blank until the next frame
@@ -71,6 +78,9 @@ main
 	sta den_arm
 .den_pub
 	jsr calc_frame_dt
+!if PLATFORM = PLAT_BBC {
+	jsr st_time_tick
+}
 	jsr update_hurt_flash
 	jsr tick_crack
 	jsr update_powerup

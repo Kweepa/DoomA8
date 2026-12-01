@@ -1145,6 +1145,9 @@ enter_card
 .ec_wf
 	cmp frame_flag
 	beq .ec_wf
+!if PLATFORM = PLAT_BBC {
+	jsr bbc_card_tick
+}
 	clc
 	lda enter_wait_l
 	adc sample_ms
@@ -1199,6 +1202,9 @@ enter_card
 
 
 next_level
+!if PLATFORM = PLAT_BBC {
+	jsr bbc_level_stats
+}
 	inc level_num
 	lda level_num
 	cmp #MAP_NLEVELS+1

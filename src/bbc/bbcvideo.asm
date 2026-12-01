@@ -18,7 +18,7 @@ hue_ink		!byte BBC_WHITE, BBC_YELLOW, BBC_YELLOW, BBC_YELLOW, BBC_YELLOW, BBC_MA
 
 ; Viewport logical colours 0..3 (0 is rewritten each vsync for the hurt flash).
 vp_col		!byte BBC_BLACK, BBC_BLUE, BBC_RED, BBC_YELLOW
-view_hide	!byte 0			; 1 = viewport palette all black (entering card)
+view_hide	!byte 0			; bit 0 = lower HUD bands off, bit 1 = viewport black (cards)
 
 ; Row tables (cell base of byte-column 0 of each viewport row), per buffer.
 vpa_lo		!for r, 0, VP_ROWS-1 { !byte <(VP_A + r*ROWB) }
@@ -136,14 +136,15 @@ bbc_blank_screen
 ; Entering card: hud_enter_rows wrote rows 0-1. Viewport and lower HUD bands go
 ; black (A8 shows only those two rows through enter_dl).
 bbc_enter_view
-	lda #1
+	lda #1				; lower HUD bands off, viewport shows the map card
 	sta view_hide
-	jmp hud_flush
+	jmp bbc_map_card
 
 bbc_game_view
 	lda #0
 	sta view_hide
-	rts
+	jsr bbc_card_end
+	jmp apply_room_palette		; the card changed the viewport colours
 
 ; Load failure: whole screen red, no split.
 bbc_fail_colour

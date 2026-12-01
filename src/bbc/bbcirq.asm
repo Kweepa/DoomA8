@@ -145,6 +145,20 @@ bbc_irq
 
 ; --- vsync: start the split chain, flip, then the VBI work -----------------
 bbc_vsync
+	lda view_hide			; bit 2: stats card, one MODE 5 screen, no split
+	and #4
+	beq .vs_split
+	lda #$40
+	sta UV_IER
+	lda #ULA_MODE5
+	sta ULA_CTL
+	ldx #15
+-	lda pal_view,x
+	sta ULA_PAL
+	dex
+	bpl -
+	bmi .vs_flip
+.vs_split
 	lda #<D0
 	sta UV_T1CL
 	lda #>D0
@@ -165,6 +179,7 @@ bbc_vsync
 	dex
 	bpl -
 	; Only writer of the displayed buffer: R12/R13 latch at the next frame start.
+.vs_flip
 	ldx show_buf
 	lda #12
 	sta CRTC_A
@@ -195,7 +210,7 @@ bbc_vsync
 	jsr update_sfx
 	jmp bbc_noise
 
-; Colour 0 is the hurt / radsuit flash (A8 COLBK). view_hide blanks the viewport.
+; Colour 0 is the hurt / radsuit flash (A8 COLBK). view_hide bit 1 blanks the viewport, bit 0 the lower HUD bands.
 build_pal_view
 	lda hurt_flash_l
 	ora hurt_flash_h
@@ -210,6 +225,7 @@ build_pal_view
 	sta vp_col
 	ldx #15
 -	lda view_hide
+	and #2
 	bne .blk
 	ldy pal_lc,x
 	lda vp_col,y
@@ -242,6 +258,7 @@ bbc_hop
 	sta UV_T1LH
 	ldx #7
 	lda view_hide
+	and #1
 	bne .h0off
 -	lda pal_band1,x
 	sta ULA_PAL
@@ -261,6 +278,7 @@ bbc_hop
 	sta UV_T1LH
 	ldx #7
 	lda view_hide
+	and #1
 	bne .h0off
 -	lda pal_band2,x
 	sta ULA_PAL
