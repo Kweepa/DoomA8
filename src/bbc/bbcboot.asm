@@ -10,7 +10,7 @@
 !source "mem.asm"
 !source "bbc/bbchw.asm"
 
-BOOT_BASE	= $7400
+BOOT_BASE	= $7500
 STAGE		= $3000			; 16 KB, $3000-$6FFF
 HZ_HOLD		= B7_SWAP_HZ		; bank 7: HAZEL image until takeover, then the MOS copy
 START_LEVEL_BBC	= 1

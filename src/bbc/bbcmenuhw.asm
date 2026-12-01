@@ -12,17 +12,16 @@
 !source "uifont_data.asm"
 !zone bbcmenuhw
 
-BM_SCR		= $5000			; A8_SCR: 19 rows x 40 font indices
-BM_LAST		= $5400			; what the screen shows for each text cell
+BM_SCR		= $0400			; low RAM (free while the menu runs), 3 pages			; A8_SCR: 19 rows x 40 font indices
+BM_LAST		= $0900			; low RAM, 3 pages; NOT over $08FC-$08FF (level_num, effects_vol, game_complete, difficulty)			; what the screen shows for each text cell
 BM_SH		= $3000			; shadow screen
-BM_STAGE	= $0B00			; 16-byte cell staged here (low RAM), copied by bm_leaf_copy16
-BM_ACC_PLAY	= $0B10			; ACCCON: display shadow, CPU on main RAM
-BM_ACC_DRAW	= $0B11			; ACCCON: display shadow, CPU on the shadow screen
-BM_LEAF		= $0B20			; screen-writing routines run from here
+BM_STAGE	= $0C00			; 16-byte cell staged here (low RAM), copied by bm_leaf_copy16
+BM_ACC_PLAY	= $0C10			; ACCCON: display shadow, CPU on main RAM
+BM_ACC_DRAW	= $0C11			; ACCCON: display shadow, CPU on the shadow screen
+BM_LEAF		= $0C20			; screen-writing routines run from here
 A8_TEXT0	= MENU_TITLE_ROWS
 A8_ROWS		= 28
 MENU_FONT_B	= uifont_udgs + 32 * 8
-MUS_BSS		= $5000
 bm_sl		= $f0			; zero page (not $fc: MOS IRQ A-save)
 bm_sh		= $f1
 bm_dl		= $f2
@@ -63,8 +62,6 @@ set_video_ms
 	lda #20
 	sta video_ms
 	rts
-menu_sfx_init
-menu_sfx_done
 menu_raster_off
 a8_setup_pm
 a8_cursor_erase
@@ -233,6 +230,7 @@ bm_irq
 	sta ULA_PAL
 	dex
 	bpl -
+	jsr a8_music_tick
 	jmp .out
 .t1
 	lda UV_IFR
@@ -280,7 +278,7 @@ bm_clear_text_rows
 	sta bm_dl
 	lda #>BM_SCR
 	sta bm_dh
-	ldx #4
+	ldx #3
 	lda #0
 	tay
 -	sta (bm_dl),y
@@ -293,7 +291,7 @@ bm_clear_text_rows
 	sta bm_dl
 	lda #>BM_LAST
 	sta bm_dh
-	ldx #4
+	ldx #3
 	lda #$ff
 	ldy #0
 -	sta (bm_dl),y			; force every text cell to redraw
@@ -760,10 +758,17 @@ bm_wait_frame_body
 
 ; X = key number. C=1 if down.
 bm_key
+	php
+	sei				; the music IRQ writes port A (SN76489 data bus)
 	stx SV_ORA_NH
 	lda SV_ORA_NH
-	asl
+	and #$80
+	sta bm_kt
+	plp
+	lda bm_kt
+	asl				; C = key down
 	rts
+bm_kt	!byte 0
 
 a8_ui_read
 	lda ui_keys

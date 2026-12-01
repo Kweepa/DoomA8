@@ -406,16 +406,17 @@ def main() -> int:
     build_qsave(lab)
     banks, report = data_banks(lab)
     acme("bbc/bbcboot.asm", OUT / "boot.bin", OUT / "boot.lbl")
+    tool("bbc_genmusic.py", str(OUT / "music_bbc.asm"))
     acme("menu.asm", OUT / "menu.bin", OUT / "menu.lbl")
     ml = labels(OUT / "menu.lbl")
-    if ml["end_menu"] > 0x5000:
-        sys.exit(f"menu ends ${ml['end_menu']:04X}, past $5000")
+    if ml["end_menu"] > 0x6400:
+        sys.exit(f"menu ends ${ml['end_menu']:04X}, past $6400")
     menu = (OUT / "menu.bin").read_bytes()
     boot = (OUT / "boot.bin").read_bytes()
     edata = payload(ROOT / "enemydata.prg")
 
     files = [
-        SsdFile("!BOOT", boot, 0x7400, 0x7400),
+        SsdFile("!BOOT", boot, 0x7500, 0x7500),
         SsdFile("DAT5", banks[0], 0x3000, 0x3000),
         SsdFile("DAT6", banks[1], 0x3000, 0x3000),
         SsdFile("DAT7", banks[2], 0x3000, 0x3000),

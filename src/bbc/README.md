@@ -94,6 +94,17 @@ change waits forever for a vsync).
 - Debugging recipe that found most of the bugs: run the assembled menu in py65 from a RAM image captured at
   the `$0E00` breakpoint (`file w 0 32768 f` through BeebEm's debugger, driven by script), and compare.
 
+## Menu music
+
+`tools/bbc_genmusic.py` re-targets the A8 tune (the same SID emulation and LZ stream as `genpokey.py`) to the SN76489:
+three tone channels (10-bit period, N = 125000 / f, notes below 122 Hz folded up octaves) plus the noise channel for noise
+voices. `src/bbc/bbcmusic.asm` is `a8music.asm` with an SN write stage; `bm_irq` calls `a8_music_tick` every vsync
+(about 600 cycles). The tune data (5.2 KB) is part of the menu image, so the state page is at `$6400` and the 4 KB
+LZ ring at `$6500-$74FF`; the boot stub moved to `$7500`. The text matrices live in low RAM (`BM_SCR` `$0400`,
+`BM_LAST` `$0900`, clear of `$08FC-$08FF` where the menu keeps `level_num` / `effects_vol` / `game_complete` /
+`difficulty`). Checked by running the 6502 player in py65 against the generator's own decode (0 mismatching ticks) and by
+tracing System VIA accesses in BeebEm; not yet by ear.
+
 ## Harness
 
 - `tools/mkssd.py`: DFS `.ssd` writer/reader (`--list`, `--extract`).
