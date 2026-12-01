@@ -55,3 +55,4 @@ monitor.log
 
 # BBC port build outputs
 build/bbc/
+/build/rec
