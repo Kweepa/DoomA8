@@ -370,6 +370,11 @@ a8_note_col
 	lsr
 	tay
 	lda bm_c64map,y
+	bne .ink
+	ldy bm_row_p,x
+	bne .ink			; black ink stays on a coloured (text screen) paper
+	lda #BBC_YELLOW			; black on black would be invisible: default yellow
+.ink
 	sta bm_row_i,x
 .nx
 	ldx bm_sx
@@ -631,101 +636,8 @@ bm_g	!word 0
 bm_rowlo	!for r, 0, 24 { !byte <(BM_FB + r*320) }
 bm_rowhi	!for r, 0, 24 { !byte >(BM_FB + r*320) }
 
-; Cursor: an 8x8 skull glyph (font ASCII 95 / 96, blink frames) in the text matrix on each side of
-; the selected row: left at cursor_col+2 (the gap column before the text), right mirrored about the
-; screen centre. It is ordinary matrix content, so the flush draws it and any redraw erases it.
-BM_SKULL0	= 95 - 32		; font glyphs ASCII 95 (eyes open) / 96 (eyes shut), editable in the font editor
+; No cursor glyph on the BBC: the selected row is shown in white (a8_stamp_cursor is a no-op).
 a8_stamp_cursor
-	rts
-
-bm_cur_row	!byte 0
-bm_cur_l	!byte 0
-bm_cur_r	!byte 0
-
-; A = row (>= A8_TEXT0), Y = column -> bm_dl/dh = matrix cell address (Y kept).
-bm_cell_ptr
-	sty bm_cy
-	jsr bm_scr_row2
-	clc
-	lda bm_dl
-	adc bm_cy
-	sta bm_dl
-	bcc +
-	inc bm_dh
-+	rts
-bm_cy	!byte 0
-
-; Put the skull on the cursor row (or take it away).
-bm_cursor_cells
-	lda bm_cur_on
-	beq .place
-	lda bm_cur_row			; erase only cells still holding a skull
-	ldy bm_cur_l
-	jsr bm_cell_ptr
-	ldy #0
-	lda (bm_dl),y
-	cmp #BM_SKULL0
-	bcc +
-	cmp #BM_SKULL0+2
-	bcs +
-	lda #0
-	sta (bm_dl),y
-+	lda bm_cur_row
-	ldy bm_cur_r
-	jsr bm_cell_ptr
-	ldy #0
-	lda (bm_dl),y
-	cmp #BM_SKULL0
-	bcc .place
-	cmp #BM_SKULL0+2
-	bcs .place
-	lda #0
-	sta (bm_dl),y
-.place
-	lda #0
-	sta bm_cur_on
-	lda cursor_spr_en
-	beq .done
-	lda cursor_row
-	cmp #A8_TEXT0
-	bcc .done
-	cmp #A8_ROWS
-	bcs .done
-	sta bm_cur_row
-	lda cursor_col
-	clc
-	adc #2
-	sta bm_cur_l
-	sec
-	lda #39
-	sbc bm_cur_l
-	sta bm_cur_r
-	lda cursor_frame
-	and #1
-	clc
-	adc #BM_SKULL0
-	sta bm_g			; frame glyph code
-	lda bm_cur_row
-	ldy bm_cur_l
-	jsr bm_cell_ptr
-	ldy #0
-	lda (bm_dl),y
-	bne +				; leave real text alone (as a8_cur_cells)
-	lda bm_g
-	sta (bm_dl),y
-+
-	lda bm_cur_row
-	ldy bm_cur_r
-	jsr bm_cell_ptr
-	ldy #0
-	lda (bm_dl),y
-	bne +				; leave real text alone (as a8_cur_cells)
-	lda bm_g
-	sta (bm_dl),y
-+
-	lda #1
-	sta bm_cur_on
-.done
 	rts
 
 ; --- frame wait, input, exit ---------------------------------------------------------
@@ -760,7 +672,6 @@ bm_wait_frame_body
 	lda #0
 	sta cursor_frame
 .draw
-	jsr bm_cursor_cells
 	jsr bm_flush
 	rts
 
