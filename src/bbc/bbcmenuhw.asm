@@ -580,21 +580,6 @@ bm_fc	!byte 0
 
 ; A = font index, cell (bm_fr, bm_fc). Preserves nothing but bm_fc/bm_fr/bm_sl..bm_dh.
 bm_glyph
-	cmp #BM_SKULL0
-	bcc .font
-	sec
-	sbc #BM_SKULL0
-	asl
-	asl
-	asl
-	clc
-	adc #<bm_skull8
-	sta .gs+1
-	lda #>bm_skull8
-	adc #0
-	sta .gs+2
-	jmp .cell
-.font
 	sta bm_g
 	lda #0
 	sta bm_g+1
@@ -646,10 +631,10 @@ bm_g	!word 0
 bm_rowlo	!for r, 0, 24 { !byte <(BM_FB + r*320) }
 bm_rowhi	!for r, 0, 24 { !byte >(BM_FB + r*320) }
 
-; Cursor: an 8x8 skull glyph (font slots 96 / 97, blink frames) in the text matrix on each side of
+; Cursor: an 8x8 skull glyph (font ASCII 95 / 96, blink frames) in the text matrix on each side of
 ; the selected row: left at cursor_col+2 (the gap column before the text), right mirrored about the
 ; screen centre. It is ordinary matrix content, so the flush draws it and any redraw erases it.
-BM_SKULL0	= 96
+BM_SKULL0	= 95 - 32		; font glyphs ASCII 95 (eyes open) / 96 (eyes shut), editable in the font editor
 a8_stamp_cursor
 	rts
 
@@ -681,6 +666,8 @@ bm_cursor_cells
 	lda (bm_dl),y
 	cmp #BM_SKULL0
 	bcc +
+	cmp #BM_SKULL0+2
+	bcs +
 	lda #0
 	sta (bm_dl),y
 +	lda bm_cur_row
@@ -690,6 +677,8 @@ bm_cursor_cells
 	lda (bm_dl),y
 	cmp #BM_SKULL0
 	bcc .place
+	cmp #BM_SKULL0+2
+	bcs .place
 	lda #0
 	sta (bm_dl),y
 .place
@@ -738,11 +727,6 @@ bm_cursor_cells
 	sta bm_cur_on
 .done
 	rts
-
-; 8x8 skulls: eyes open / eyes shut.
-bm_skull8
-	!byte $3c, $7e, $db, $ff, $7e, $3c, $24, $00
-	!byte $3c, $7e, $ff, $ff, $7e, $3c, $24, $00
 
 ; --- frame wait, input, exit ---------------------------------------------------------
 ; Callers count frames in X / Y (wait_frames_x): preserve both.
