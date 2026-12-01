@@ -9,7 +9,7 @@ plays on the noise channel (white noise, nearest of the three fixed rates) and i
 Columns (7, like the A8, so genpokey.sparse_encode / pack_stream are reused unchanged):
     0 lo tone 0   1 lo tone 1   2 lo tone 2     (period low byte; the noise rate code NF 0..2 when the voice is noise)
     3 hi 0 | hi 1 << 2 | hi 2 << 4              (period bits 9-8)
-    4 E 0   5 E 1   6 E 2                       (retrig<<7 | gate<<6 | class<<4 | inst; class 0 tone, 2 noise, 3 silent)
+    4 E 0   5 E 1   6 E 2                       (retrig<<7 | gate<<6 | class<<4 | inst; class 0 tone, 1 periodic-noise bass (voice 1 below 122 Hz), 2 noise, 3 silent)
 
 Writes <out> (default build/bbc/music_bbc.asm): mus_rate_*, mus_spf_*, mus_inst, mus_tokens (labels as the A8
 data file). Skipped when it is newer than the tune and both generator scripts.
@@ -26,6 +26,10 @@ BBC_VBI_HZ = 1000000.0 / (312 * 64)          # 50.08 Hz: 312 lines of 64 us
 SN_HZ = 125000.0                              # 4 MHz / 32
 NOISE_HZ = (7812.5, 3906.25, 1953.125)        # NF 0..2: 4 MHz / (32 * 16 / 32 / 64)
 BUDGET = 12000
+UP = [int(v) for v in os.environ.get("BBC_UP", "1,1,0").split(",")]   # extra octaves up per voice. Default bass +1 and riff +1: the 122 Hz tone floor folds the riff (E2) onto the lead's
+# pitch (E3), which turns the original's octave jump into a repeated note (an echo); +1 keeps them an octave apart
+ECHO_MAX = int(os.environ.get("BBC_ECHO", "0"))      # drop notes whose sustain nibble is 1..ECHO_MAX (the tune's quiet echo voice)
+PBASS = os.environ.get("BBC_PBASS") == "1"      # periodic-noise bass (grating on the BBC; off)
 
 SPF_BBC = tuple(min(65535, int(round(256.0 * gp.PAL_PHI2 / BBC_VBI_HZ / p))) for p in gp.RATE_PERIOD)
 
@@ -41,6 +45,11 @@ def period(hz):
     return max(1, min(1023, int(round(SN_HZ / hz))))
 
 
+def bass_period(hz):
+    # periodic noise: the 15-bit register rotates one set bit, one shift per tone-2 cycle -> f = 125000 / (15 N)
+    return max(1, min(1023, int(round(SN_HZ / (15.0 * hz)))))
+
+
 def noise_code(hz):
     rate = max(hz * 16.0, 1.0)                # SID noise LFSR clock (genpokey noise_div)
     return min(range(3), key=lambda i: abs(NOISE_HZ[i] - rate) / rate)
@@ -48,6 +57,7 @@ def noise_code(hz):
 
 def build_columns(frames, insts):
     cols = []
+    dropped = [0]
     st = [0, 0, 0]                            # per channel: period, or the noise rate code
     for row in frames:
         e = [0, 0, 0]
@@ -55,19 +65,28 @@ def build_columns(frames, insts):
             cls = 3
             if wc and wc != "noise" and hz < gp.MIN_TONE_HZ:
                 wc = None
+            if wc and wc != "noise" and 1 <= (sr >> 4) <= ECHO_MAX:
+                wc = None
+                dropped[0] += 1
             if wc:
                 audible = lvl >= gp.AUDIBLE_LEVEL or rt
                 if wc == "noise":
                     cls = 2
                     if audible:
                         st[vi] = noise_code(hz)
+                elif PBASS and vi == 0 and gp.quant_pitch(hz) < SN_HZ / 1023:
+                    cls = 1                   # bass below the tone floor: periodic noise clocked by tone 2
+                    if audible:
+                        st[vi] = bass_period(gp.quant_pitch(hz))
                 else:
                     cls = 0
                     if audible:
-                        st[vi] = period(gp.quant_pitch(hz))
+                        st[vi] = period(gp.quant_pitch(hz) * (1 << UP[vi]))
             e[vi] = (rt << 7) | (gate << 6) | (cls << 4) | insts[(ad, sr)]
         cols.append((st[0] & 255, st[1] & 255, st[2] & 255,
                      (st[0] >> 8) | ((st[1] >> 8) << 2) | ((st[2] >> 8) << 4), e[0], e[1], e[2]))
+    if dropped[0]:
+        print("bbc_genmusic: %d quiet-echo voice ticks dropped" % dropped[0])
     return cols
 
 
@@ -89,7 +108,7 @@ def decode_ticks(tokens):
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "bbc" / "music_bbc.asm"
     srcs = [gp.TUNE, Path(gp.__file__), Path(__file__)]
-    if out.exists() and all(out.stat().st_mtime >= s.stat().st_mtime for s in srcs):
+    if not PBASS and UP == [1, 1, 0] and not ECHO_MAX and out.exists() and all(out.stat().st_mtime >= s.stat().st_mtime for s in srcs):
         print("bbc_genmusic: %s up to date" % out.name)
         return
     tick_hz, init_writes, ticks, loop_start, loop_len = gp.emulate(gp.TUNE)

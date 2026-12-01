@@ -41,6 +41,11 @@ mus_nf		= MUS_BSS + 43		; noise rate code this frame
 mus_nfw		= MUS_BSS + 44		; noise register as last written ($ff = none)
 mus_t1		= MUS_BSS + 45
 mus_t2		= MUS_BSS + 46
+mus_bass	= MUS_BSS + 47		; 1: voice 1 is a periodic-noise bass this frame
+mus_batt	= MUS_BSS + 48
+mus_cl		= MUS_BSS + 49		; 3: tone low byte as last written to the chip
+mus_ch		= MUS_BSS + 52		; 3: tone high bits as last written ($ff = none)
+mus_ca		= MUS_BSS + 55		; 3: attenuation byte as last written ($ff = none)
 
 ; Menu hooks (menu.asm): music starts with the menu and stops before the game loads.
 menu_sfx_init
@@ -64,6 +69,12 @@ a8_music_start
 	sta mus_ac_h
 	lda #$ff
 	sta mus_nfw
+	ldx #2
+.ci
+	sta mus_ch,x
+	sta mus_ca,x
+	dex
+	bpl .ci
 	jsr mus_sn_silence
 	lda #1
 	sta mus_en
@@ -187,6 +198,15 @@ mus_env
 	beq .dec
 	lda #0					; release to 0
 	sta mus_tgt
+!ifndef MUS_NOTAIL { MUS_NOTAIL = 0 }
+!if MUS_NOTAIL = 1 {				; listening test: release cuts straight to silence
+	sta mus_lvl,x
+	jmp .out
+}
+!if MUS_NOTAIL = 2 {				; listening test: release halves the level every frame
+	lsr mus_lvl,x
+	jmp .out
+}
 	lda mus_sr
 	and #$0f
 	jsr mus_down
@@ -473,11 +493,16 @@ mus_atttab
 !if MUS_TAIL = 2 {
 	!byte 15, 15, 15, 15, 15, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 0
 }
+; Listening-test switch: bit n = voice n+1 silent, bit 3 = noise voices silent. Normally 0.
+!ifndef MUS_MUTE { MUS_MUTE = 0 }
+mus_mutetab	!byte 1, 2, 4
 mus_latch	!byte $80, $a0, $c0
 mus_attlatch	!byte $90, $b0, $d0
 mus_sn_out
 	lda #$0f
 	sta mus_natt
+	lda #0
+	sta mus_bass
 	ldx #2
 .v
 	lda mus_col + 4,x
@@ -487,11 +512,42 @@ mus_sn_out
 	lsr
 	and #3
 	sta mus_t2				; class
+	lda mus_mutetab,x			; MUS_MUTE (bit n = voice n+1) is a listening-test switch
+	and #MUS_MUTE
+	beq .nm
+	lda #3
+	sta mus_t2
+	lda #0
+	sta mus_audc,x
+.nm
+!if MUS_MUTE & 8 {				; bit 3: noise (drum) voices silent
+	lda mus_t2
+	cmp #2
+	bne .nz
+	lda #3
+	sta mus_t2
+	lda #0
+	sta mus_audc,x
+.nz
+}
 	lda mus_audc,x
 	tay
 	lda mus_atttab,y			; linear level -> 2 dB attenuation steps
 	sta mus_att
 	ldy mus_t2
+	cpy #1
+	bne .nb
+	lda mus_att				; periodic-noise bass: audible only while the level is above 0
+	cmp #$0f
+	beq .bsil
+	sta mus_batt
+	lda #1
+	sta mus_bass
+.bsil
+	lda #$0f
+	sta mus_att
+	bne .sattn
+.nb
 	cpy #2
 	bne .tone
 	lda mus_att				; noise voice
@@ -521,6 +577,17 @@ mus_sn_out
 .h
 	and #3
 	sta mus_t1
+	lda mus_col,x				; rewrite the tone only when it changes
+	cmp mus_cl,x
+	bne .wr
+	lda mus_t1
+	cmp mus_ch,x
+	beq .sattn
+.wr
+	lda mus_col,x
+	sta mus_cl,x
+	lda mus_t1
+	sta mus_ch,x
 	lda mus_col,x
 	pha
 	and #$0f
@@ -542,9 +609,51 @@ mus_sn_out
 .sattn
 	lda mus_att
 	ora mus_attlatch,x
+	cmp mus_ca,x
+	beq .sk
+	sta mus_ca,x
 	jsr sn_write
+.sk
 	dex
-	bpl .v
+	bmi .vd
+	jmp .v
+.vd
+	lda mus_bass
+	beq .white
+	lda mus_col + 3				; bass: tone 2 sets the pitch (silent itself), noise = periodic, rate from tone 2
+	and #3
+	asl
+	asl
+	asl
+	asl
+	sta mus_t1
+	lda mus_col
+	pha
+	and #$0f
+	ora #$c0
+	jsr sn_write
+	pla
+	lsr
+	lsr
+	lsr
+	lsr
+	ora mus_t1
+	jsr sn_write
+	lda #$df
+	jsr sn_write
+	lda #$ff
+	sta mus_ch + 2
+	sta mus_ca + 2
+	lda #$e7
+	cmp mus_nfw
+	beq .bn
+	sta mus_nfw
+	jsr sn_write
+.bn
+	lda mus_batt
+	ora #$f0
+	jmp sn_write
+.white
 	lda mus_natt				; noise: reload the rate only when it changes (a write resets the LFSR)
 	cmp #$0f
 	beq .nn

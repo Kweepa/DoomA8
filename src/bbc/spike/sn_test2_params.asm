@@ -1,0 +1,6 @@
+N_A = 676
+N_B = 602
+INST_A = 0
+INST_B = 2
+GATE_A = 1
+GATE_B = 2
