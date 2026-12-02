@@ -12,14 +12,14 @@ For non-commercial/fan use only.
 Doom was created by john carmack,
 john romero, dave taylor,
 adrian carmack, kevin cloud,
-sandy peterson, jay wilbur, and
+sandy petersen, jay wilbur, and
 shawn green, with additional support
 from tom hall, bobby prince, paul
 radek, gregor punchatz, american
 mcgee and donna jackson.
 ^
 Design and technical direction
-by steve mcccrea.
+by steve mccrea.
 Programming by claude sonnet.
 
 Music by benjamin dibbert,
@@ -31,4 +31,4 @@ altirra emulator by avery lee.
 
 Thanks y'all!
 
-DoomA8 v1.00.0, built 2 Dec 2026
+DoomA8 v1.00.1, built 2 Dec 2026
