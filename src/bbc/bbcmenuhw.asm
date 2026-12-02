@@ -1034,6 +1034,7 @@ a8_menu_exit
 	rts
 
 a8_quit
+	jsr a8_music_stop		; music tick off, all four SN channels silent
 	jsr a8_menu_exit
 	ldx #<.cmd
 	ldy #>.cmd
