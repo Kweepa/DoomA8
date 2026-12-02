@@ -418,7 +418,11 @@ st_roll_time
 	jmp .rt
 
 bbc_level_stats
-	jsr st_count
+	lda level_num			; E1M8: no stats, straight to the menu and the ending text
+	cmp #MAP_NLEVELS
+	bcc +
+	rts
++	jsr st_count
 	lda map_nenemies
 	sta st_b
 	lda st_k
