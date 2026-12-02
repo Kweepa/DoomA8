@@ -107,6 +107,8 @@ mod_door
 !source "door.asm"
 mod_bbcstats
 !source "bbc/bbcstats.asm"
+mod_bbcjoy
+!source "bbc/bbcjoy.asm"
 seg_main_end
 end_game = seg_main_end
 

@@ -479,8 +479,6 @@ a8_reboot_menu
 	sta B7_PERSIST+PST_DIFF
 	lda effects_vol
 	sta B7_PERSIST+PST_VOL
-	lda mouse_en
-	sta B7_PERSIST+PST_MOUSE
 	lda #PST_MAGIC
 	sta B7_PERSIST
 	lda #SWR_CODE

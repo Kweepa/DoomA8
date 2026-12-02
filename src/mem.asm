@@ -27,8 +27,10 @@ effects_vol	= $08FD			; menu SFX level 0..15
 game_complete	= $08FE
 difficulty	= $08FF			; menu skill 0..2 (too young / hurt me / ultra-violence)
 ; Mouse on/off. Not $38 — GAME uses that for dt_ms.
-; init_irq / LoadLevel must not clear it.
+; init_irq / LoadLevel must not clear it. BBC: page 1 (bbcmem.asm).
+!if PLATFORM = PLAT_A8 {
 mouse_en	= $cd
+}
 
 ; Menu player scratch. The tune itself is in the menu image (a8music.asm).
 MUSIC_ZP	= $f0

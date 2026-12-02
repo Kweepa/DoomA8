@@ -5,6 +5,15 @@
 ^12345.......^ Change weapon
 ^Shift-S.....^ Quick save
 ^Shift-L.....^ Quick load
+^
+Turn joystick and AMX mouse on in
+the options.
+
+Joystick: move and shoot. Hold fire
+button 2 to strafe.
+
+AMX mouse: turn and shoot. Left and
+right then strafe.
 
 Walk into doors to open them.
 Walk over items to pick them up.

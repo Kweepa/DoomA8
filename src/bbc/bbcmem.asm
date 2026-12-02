@@ -168,4 +168,8 @@ PST_MAGIC	= $a5
 PST_COMPLETE	= 1
 PST_DIFF	= 2
 PST_VOL		= 3
-PST_MOUSE	= 4
+
+; Menu input settings (Options). Page 1, above where paged ROMs build error
+; blocks ($0100) and far below the stack, so the boot's DFS loads leave them.
+mouse_en	= $0140
+joy_en		= $0141

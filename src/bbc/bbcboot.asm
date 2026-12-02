@@ -29,7 +29,6 @@ boot
 	sta effects_vol
 	lda #0
 	sta game_complete
-	sta mouse_en
 	lda #DIFFICULTY_BBC
 	sta difficulty
 	lda #7
@@ -37,15 +36,18 @@ boot
 	sta ROMSEL
 	lda B7_PERSIST
 	cmp #PST_MAGIC
-	bne .fresh
+	beq .warm
+	lda #0				; cold start; a reboot leaves the page-1 input settings
+	sta mouse_en
+	sta joy_en
+	beq .fresh
+.warm
 	lda B7_PERSIST+PST_COMPLETE
 	sta game_complete
 	lda B7_PERSIST+PST_DIFF
 	sta difficulty
 	lda B7_PERSIST+PST_VOL
 	sta effects_vol
-	lda B7_PERSIST+PST_MOUSE
-	sta mouse_en
 	lda #0
 	sta B7_PERSIST
 .fresh

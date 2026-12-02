@@ -918,11 +918,57 @@ a8_ui_read
 	bcc .kne
 	lda #UI_ESC
 	jsr bm_or
-.kne	lda ui_old
+.kne	jsr bm_joy
+	lda ui_old
 	eor #$ff
 	and ui_keys
 	sta ui_pressed
 	rts
+; Joystick (ch 0 X, ch 1 Y, PB4 fire) when joy_en, as bbcjoy.asm: one ADC
+; conversion per call.
+bm_joy
+	lda ADC_ST
+	bmi .jb
+	and #3
+	tax
+	lda ADC_HI
+	cpx #2
+	bcs +
+	sta bm_jax,x
++	txa
+	and #1
+	eor #1
+	sta ADC_ST
+.jb	lda joy_en
+	beq .jr
+	lda SV_ORB
+	and #$10
+	bne .jnf
+	lda #UI_SELECT
+	jsr bm_or
+.jnf
+	lda bm_jax+1
+	cmp #JOY_HI
+	bcc +
+	lda #UI_UP
+	jsr bm_or
++	lda bm_jax+1
+	cmp #JOY_LO
+	bcs +
+	lda #UI_DOWN
+	jsr bm_or
++	lda bm_jax
+	cmp #JOY_HI
+	bcc +
+	lda #UI_LEFT
+	jsr bm_or
++	lda bm_jax
+	cmp #JOY_LO
+	bcs .jr
+	lda #UI_RIGHT
+	jmp bm_or
+.jr	rts
+bm_jax		!byte $80, $80
 bm_or
 	ora ui_keys
 	sta ui_keys

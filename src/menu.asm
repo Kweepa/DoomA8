@@ -228,6 +228,19 @@ menu_esc
 menu_vol_input
 	lda menu_item
 	beq .mvi_vol
+!if PLATFORM = PLAT_BBC {
+	cmp #3
+	bcs .mvi_o
+	tax
+	lda #UI_RIGHT
+	ora #UI_LEFT
+	and ui_pressed
+	beq .mvi_o
+	dex
+	beq +
+	jmp joy_toggle
++	jmp mouse_toggle
+} else {
 	cmp #1
 	bne .mvi_o
 	lda #UI_RIGHT
@@ -235,6 +248,7 @@ menu_vol_input
 	and ui_pressed
 	beq .mvi_o
 	jmp mouse_toggle
+}
 .mvi_vol
 	lda #UI_RIGHT
 	and ui_pressed
@@ -269,6 +283,14 @@ sync_redraw
 detect_mouse
 	rts
 
+!if PLATFORM = PLAT_BBC {
+joy_toggle
+	lda joy_en
+	eor #1
+	sta joy_en
+	jmp sync_redraw
+}
+
 mouse_toggle
 	lda mouse_en
 	eor #1
@@ -276,6 +298,22 @@ mouse_toggle
 	jmp sync_redraw
 
 sync_mouse_string
+!if PLATFORM = PLAT_BBC {
+	ldx #2
+	lda joy_en
+	bne .sjs_on
+-	lda str_moff,x
+	sta str_joy_bit,x
+	dex
+	bpl -
+	bmi .sjs_end
+.sjs_on
+-	lda str_mon,x
+	sta str_joy_bit,x
+	dex
+	bpl -
+.sjs_end
+}
 	ldx #2
 	lda mouse_en
 	bne .sms_on
@@ -295,6 +333,22 @@ sync_mouse_string
 str_mon		!scr "On "
 str_moff	!scr "Off"
 
+!if PLATFORM = PLAT_BBC {
+; ptr_l / ptr_h are not a ZP pair here ($FC is the MOS IRQ A-save), so no (ptr_l),y.
+; Digits at VOL_COL, the On / Off column.
+VOL_COL		= 15
+sync_vol_strings
+	lda effects_vol
+	ldx #' '
+	cmp #10
+	bcc +
+	ldx #'1'
+	sbc #10				; C=1
++	stx str_fx_vol+VOL_COL
+	ora #'0'
+	sta str_fx_vol+VOL_COL+1
+	rts
+} else {
 sync_vol_strings
 	lda #<str_fx_vol
 	sta ptr_l
@@ -330,6 +384,7 @@ write_vol2
 	adc #'0'
 	sta (ptr_l),y
 	rts
+}
 
 menu_select
 	lda menu_id
@@ -380,6 +435,13 @@ menu_select
 	cmp #3
 	bne .ms_stay
 	lda menu_item
+!if PLATFORM = PLAT_BBC {
+	cmp #2
+	bne +
+	jsr joy_toggle
+	jmp .ms_stay
++
+}
 	cmp #1
 	bne .ms_stay
 	jsr mouse_toggle
@@ -459,9 +521,24 @@ menu_select
 	bne .ms_or
 	jmp .ms_ret
 .ms_ctl
+!if PLATFORM = PLAT_BBC {
+	ldx #0
+.ms_cl
+	txa
+	pha
+	lda control_lo,x
+	ldy control_hi,x
+	jsr show_text_screen
+	pla
+	tax
+	inx
+	cpx #CONTROL_PAGES
+	bne .ms_cl
+} else {
 	lda #<control_text
 	ldy #>control_text
 	jsr show_text_screen
+}
 	jmp .ms_ret
 .ms_hlp
 !if  MENU_HELP_ENDINGS {
@@ -512,11 +589,19 @@ next_menu
 }
 	!byte 2, NM_ORDER, NM_ORDER, NM_BACK, 0, 0, 0, 0
 	!byte NM_START, NM_START, NM_START, NM_BACK, 0, 0, 0, 0
+!if PLATFORM = PLAT_BBC {
+	!byte 3, 3, 3, NM_BACK, 0, 0, 0, 0
+} else {
 	!byte 3, 3, NM_BACK, 0, 0, 0, 0, 0
+}
 	!byte NM_JUKE, NM_JUKE, NM_JUKE, NM_BACK, 0, 0, 0, 0
 
 menu_sizes
+!if PLATFORM = PLAT_BBC {
+	!byte 7 - (1 - JUKEBOX), 4, 4, 4, 4
+} else {
 	!byte 7 - (1 - JUKEBOX), 4, 4, 3, 4
+}
 
 ; --- drawing ---------------------------------------------------------------
 draw_menu
@@ -1712,11 +1797,23 @@ str_trk3	!scr "Realms of Chthon",0
 str_e1		!scr "Knee deep in the dead",0
 str_e2		!scr "The shores of hell",0
 str_e3		!scr "Inferno",0
+!if PLATFORM = PLAT_BBC {
+str_fx_vol	!scr "Audio volume   15",0
+} else {
 str_fx_vol	!scr "Audio volume 15",0
+}
 
+!if PLATFORM = PLAT_BBC {
+str_mouse	!scr "AMX mouse      "
+} else {
 str_mouse	!scr "Mouse (port 2) "
+}
 
 str_mouse_bit	!scr "Off",0
+!if PLATFORM = PLAT_BBC {
+str_joy		!scr "Joystick       "
+str_joy_bit	!scr "Off",0
+}
 str_itytd	!scr "I'm too young to die",0
 str_hmp		!scr "Hurt me plenty",0
 str_uv		!scr "Ultra-violence",0
@@ -1747,7 +1844,11 @@ menu_str_lo
 	!byte 0, 0, 0, 0
 	!byte <str_itytd, <str_hmp, <str_uv, <str_back
 	!byte 0, 0, 0, 0
+!if PLATFORM = PLAT_BBC {
+	!byte <str_fx_vol, <str_mouse, <str_joy, <str_back
+} else {
 	!byte <str_fx_vol, <str_mouse, <str_back, 0
+}
 	!byte 0, 0, 0, 0
 	!byte <str_trk1, <str_trk2, <str_trk3, <str_back
 	!byte 0, 0, 0, 0
@@ -1762,7 +1863,11 @@ menu_str_hi
 	!byte 0, 0, 0, 0
 	!byte >str_itytd, >str_hmp, >str_uv, >str_back
 	!byte 0, 0, 0, 0
+!if PLATFORM = PLAT_BBC {
+	!byte >str_fx_vol, >str_mouse, >str_joy, >str_back
+} else {
 	!byte >str_fx_vol, >str_mouse, >str_back, 0
+}
 	!byte 0, 0, 0, 0
 	!byte >str_trk1, >str_trk2, >str_trk3, >str_back
 	!byte 0, 0, 0, 0

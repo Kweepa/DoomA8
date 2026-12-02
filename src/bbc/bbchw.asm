@@ -21,16 +21,23 @@ ACC_DRAW	= ACC_PLAY + ACC_X	; leaves only: CPU writes the shadow buffers
 SWR_CODE	= 4			; code bank, paged for the whole of play
 SWR_DATA0	= 5			; first data bank (directory at $8000)
 
-SV_ORB		= $fe40
+SV_ORB		= $fe40			; read: PB4 / PB5 joystick 1 / 2 fire (low = down)
+ADC_ST		= $fe18			; Master uPD7002: write = start (ch, bit 3 = 12-bit), read = status (bit 7 = busy)
+ADC_HI		= $fe19
+JOY_HI		= $c0			; ADC high byte >= : stick left (ch 0) / up (ch 1)
+JOY_LO		= $40			; ADC high byte <  : stick right / down
 SV_DDRA		= $fe43
 SV_IFR		= $fe4d
 SV_IER		= $fe4e
 SV_ORA_NH	= $fe4f
+UV_ORB		= $fe60			; user port: AMX PB0 X dir, PB2 Y dir, PB5-7 buttons L/M/R (low = down)
+UV_DDRB		= $fe62
 UV_T1CL		= $fe64
 UV_T1CH		= $fe65
 UV_T1LL		= $fe66
 UV_T1LH		= $fe67
 UV_ACR		= $fe6b
+UV_PCR		= $fe6c
 UV_IFR		= $fe6d
 UV_IER		= $fe6e
 

@@ -100,6 +100,7 @@ init_irq
 
 ; VBI on (A8: NMIEN $40) and CLI.
 a8_nmi_on
+	jsr bbc_input_on
 	lda #$82
 	sta SV_IER				; vsync (CA1)
 	cli
@@ -128,8 +129,10 @@ bbc_irq
 .not_vs
 	lda UV_IFR
 	and #$40
-	beq .out
-	jsr bbc_hop
+	bne .t1
+	jsr bbc_amx				; CB1 / CB2: AMX mouse (enabled only with mouse_en)
+	jmp .out
+.t1	jsr bbc_hop
 .out
 	lda irq_acc
 	sta ACCCON
@@ -318,6 +321,7 @@ move_ofs	!byte 0, 2, 4, 6, 8, 10
 kb_i		!byte 0
 
 bbc_input
+	jsr bbc_joy
 !ifdef BBC_TEST_EPISODE {
 	ldx #$22			; E: episode end (test builds only)
 	jsr key_test
@@ -330,11 +334,16 @@ bbc_input
 .mv	ldy kb_i
 	ldx move_keys,y
 	jsr key_test
-	bcc +
+	bcc .mnext
 	lda move_ofs,y
-	tay
+	cmp #8					; turn L / R
+	bcc .mofs
+	ldx mouse_en				; mouse on: cursors strafe (a8_stick)
+	beq .mofs
+	sbc #4					; C=1: 8/10 -> 4/6
+.mofs	tay
 	jsr irq_add_ms
-+	inc kb_i
+.mnext	inc kb_i
 	lda kb_i
 	cmp #6
 	bne .mv

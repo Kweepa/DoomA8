@@ -57,6 +57,21 @@ it. Screen-space hit bands (`PISTOL_HIT_X`, `CHAIN_HIT_X`, `SHOT_FAN_X`, `shot_h
 127/100; the shotgun spread (`SHOT_SPREAD_MASK`, a mask) is not, so the fan is ~21% tighter in angle.
 `VIEW_SPR_X0` / `VIEW_SPR_Y0` (56 / 58) keep the weapon bottom-centre and projected sprites in a byte.
 
+## Joystick and AMX mouse (`bbcjoy.asm`, main)
+
+- Analogue stick (menu Options "Joystick" = `joy_en`, off by default): the vsync IRQ reads one 8-bit
+  ADC conversion and starts the other channel (ch 0 X, ch 1 Y, 25 Hz each); high byte >= `JOY_HI` is left/up,
+  < `JOY_LO` right/down. Fire is System VIA PB4; the second fire (PB5) held makes left/right strafe, as the A8
+  Pro-Line button 2. Off by default because an empty port's ADC inputs float.
+- `mouse_en` / `joy_en` are at `$0140` / `$0141` on the BBC (the A8's `mouse_en` is ZP `$cd`): page 1 is clear of
+  the boot's DFS loads and the episode-end `*RUN !BOOT`, above the error blocks paged ROMs build at `$0100`.
+  Boot zeroes them only on a cold start (no `B7_PERSIST` magic).
+- AMX mouse (menu "AMX mouse" = `mouse_en`): User VIA CB1 / CB2 interrupts (PCR CB bits 0, falling edge),
+  dispatched from `bbc_irq` when T1 is not the source. Each CB1 edge is one `mouse_turn` step, PB0 = 1
+  counted as right; Y is acknowledged only. Left button (PB5 low) fires; stick and cursor left/right strafe, as the A8 stick.
+  `read_input` applies `mouse_turn` exactly as for the ST mouse. Direction sense (PB0) and step scale
+  (one step per edge) are untested: flip the `bcc .al` in `bbc_amx` if turning is reversed.
+
 ## Quicksave and MOS calls (Phase 5)
 
 - Shift-S / Shift-L run the shared QSAVE overlay (`a8qsave.asm`, BBC `qsyms.asm` from
@@ -81,7 +96,7 @@ it. Screen-space hit bands (`PISTOL_HIT_X`, `CHAIN_HIT_X`, `SHOT_FAN_X`, `shot_h
 - Death and next level go through the shared `restart_level` / `LoadLevel` (maps and enemy
   banks from SWR). The `idmapNN` cheat warps through all eight maps in BeebEm.
 - Episode end (`episode_done` -> `REBOOT_STUB` -> `a8_reboot_menu`): the A8 reloads MENU then
-  GAME from disk. The BBC writes `game_complete` / `difficulty` / `effects_vol` / `mouse_en` to
+  GAME from disk. The BBC writes `game_complete` / `difficulty` / `effects_vol` to
   `B7_PERSIST` in SWR 7, gives the machine back to the MOS (`mos_enter`) and runs `*RUN !BOOT`.
   Boot picks the settings up again when the magic is present. It reloads the game at E1M1 until
   the menu is ported.
@@ -114,7 +129,8 @@ change waits forever for a vsync).
   `bm_glyph` draws them from `bm_cursp` instead of the font. Placement as the A8: rows `cursor_row-1..+1`,
   columns `cursor_col..+2`, cells holding text are left alone.
 - Keys: cursors, Return/Space, Escape. Quit does `*BASIC`. The hint bar is text only (no key sprites).
-- Menu music (`bbcmusic.asm`) is an empty stub; joystick/AMX input is Phase 8.
+- Joystick (with `joy_en`): up/down/left/right/fire as the cursor keys and Return (`bm_joy`). Options has
+  Audio volume, AMX mouse, Joystick, Back (the A8 keeps its three items).
 - Debugging recipe that found most of the bugs: run the assembled menu in py65 from a RAM image captured at
   the `$0E00` breakpoint (`file w 0 32768 f` through BeebEm's debugger, driven by script), and compare.
 

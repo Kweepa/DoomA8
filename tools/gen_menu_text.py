@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build src/menu_text.asm from control/credits/readthis/ending txt files.
 
-credits.txt / readthis.txt / ending.txt are split into screens on lines that are only '^'.
+credits.txt / readthis.txt / ending.txt (and the BBC control.txt) are split into screens on
+lines that are only '^'.
 readthis.txt lines are copied as written and must be at most READTHIS_COLS columns.
 
 --bbc: bbc/text/<name>.txt replaces the root file where present (control, credits), and the
@@ -145,7 +146,11 @@ def main() -> None:
 	]
 	if not src["control"].is_file():
 		raise SystemExit(f"missing {src['control']}")
-	out.extend(emit_blob("control_text", src["control"]))
+	if a.bbc:
+		# BBC: controls split into screens on '^' lines like the others (menu.asm .ms_ctl).
+		out.extend(emit_caret_pages(src["control"], "control", "CONTROL_PAGES", "control_lo", "control_hi"))
+	else:
+		out.extend(emit_blob("control_text", src["control"]))
 	out.extend(emit_caret_pages(src["order"], "order", "ORDER_PAGES", "order_lo", "order_hi"))
 	out.extend(emit_caret_pages(src["credits"], "credits", "CREDITS_PAGES", "credits_lo", "credits_hi"))
 	out.extend(emit_caret_pages(
