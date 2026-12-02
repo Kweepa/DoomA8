@@ -78,38 +78,41 @@ if /i "%NAME%"=="doomgbc" set "OUT=doomgbc.gbc"
 if defined GBC_DEFS set "DEFS=%DEFS% %GBC_DEFS%"
 if not exist gbc\build mkdir gbc\build
 
-python tools\gbc_a8const.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_hudfont.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_font.py gbc\build\font.inc
-if errorlevel 1 exit /b 1
-python tools\gbc_genlines.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_room.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genmap.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genworld.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genent.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genobj.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genwpn.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genwpntab.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_gensound.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_game.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genmenu.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genintermission.py gbc\build
-if errorlevel 1 exit /b 1
-python tools\gbc_genmusic.py gbc\build
-if errorlevel 1 exit /b 1
+REM GBC_SKIPGEN=1: reuse the gbc\build\*.inc of an earlier run (tools\gbc_smoke.py, after its first build).
+if not defined GBC_SKIPGEN (
+  python tools\gbc_a8const.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_hudfont.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_font.py gbc\build\font.inc
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genlines.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_room.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genmap.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genworld.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genent.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genobj.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genwpn.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genwpntab.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_gensound.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_game.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genmenu.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genintermission.py gbc\build
+  if errorlevel 1 exit /b 1
+  python tools\gbc_genmusic.py gbc\build
+  if errorlevel 1 exit /b 1
+)
 
 set "OBJS="
 for %%F in (main vars line fb bench math render posetest data input world collide doors entity objects wpn combat ai hud player level sound menu music intermission) do (

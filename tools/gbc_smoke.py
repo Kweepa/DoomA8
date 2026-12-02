@@ -113,6 +113,8 @@ def run_rom():
     os.environ["GBC_DEFS"] = "-D SMOKEDRAW=1 -D SDNODISP=1 -D SDAPPLY=1"
     subprocess.run(["cmd", "/c", os.path.join(ROOT, "build-gbc.bat"), "smoke"], check=True,
                    stdout=subprocess.DEVNULL)
+    # Only smoke.inc changes between scenarios: later builds skip the asset generators (~15 s of ~16 s).
+    os.environ["GBC_SKIPGEN"] = "1"
     rom = os.path.join(ROOT, "gbc", "build", "doomgbc_smoke.gbc")
     state = os.path.join(ROOT, "gbc", "build", "smoke.sna")
     bgb = os.environ.get("GBEMU", r"C:\dev\tools\bgb\bgb64.exe")
@@ -695,7 +697,7 @@ SCENARIOS = {
     "wall_splat_shotgun": lambda: scenario_splat_wall(1),
     "shotgun_point_blank": lambda: scenario_weapon(1, (3, 4, 5), 0, 40, "dead"),
     "pistol_off_cone_misses": lambda: scenario_weapon(4, (6, 5, 7, 4), 16, 30, "miss"),
-    "chaingun_off_cone_misses": lambda: scenario_weapon(2, (6, 5, 7, 4), 6, 30, "miss"),
+    "chaingun_off_cone_misses": lambda: scenario_weapon(2, (6, 5, 7, 4), 12, 30, "miss"),   # outside the body half-width (1 cell) at d >= 4
     "fist_hits_any_direction": lambda: scenario_weapon(0, (2, 3), 128, 120, "hurt"),
     "pistol_shoots_barrel_e1m1": lambda: scenario_barrel(0, 4),
     "shotgun_shoots_barrel_e1m1": lambda: scenario_barrel(0, 1),

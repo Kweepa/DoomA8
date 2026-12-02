@@ -1851,7 +1851,8 @@ rnd_mod_rot1
 ; ------------------------------------------------------------------
 ; Hitscan: mid-body project → |sx−(CX+aim)|≤limit (no screen-Y gate;
 ; height auto-aims). Pellets replace that limit with the body half-width
-; (enemy_block_r) projected at that depth. Flat guns roll
+; (enemy_block_r) projected at that depth; pistol/chaingun take the larger
+; of their band and that half-width. Flat guns roll
 ; 1..scan_dmg_max on the closest body.
 ; Shotgun is SHOT_PELLETS pellets, each a uniform random column in
 ; −SHOT_SPREAD_HALF..+SHOT_SPREAD_HALF−1. Pistol and chaingun are one.
@@ -2219,15 +2220,11 @@ gun_hitscan
 .sh_rts
 	rts
 
-; A = |sx−CX| limit. Pellets use the body half-width in px alone (no slop):
-; enemy_block_r × shot_hw_tab[CAM_ZH], saturating at $ff.
-; Pistol and chaingun keep scan_hit_x.
+; A = |sx−CX| limit. Body half-width in px: enemy_block_r × shot_hw_tab[CAM_ZH],
+; saturating at $ff. Pellets use it alone (no slop). Pistol and chaingun use
+; max(scan_hit_x, body), so the band never shrinks inside a wide/near body.
 ; X, Y free (sy already in rot1). rot0 and gidx stay.
 pellet_hit_lim
-	lda scan_hit_x
-	ldy scan_dmg_all
-	cpy #SCAN_PELLET
-	bne .shl_rts
 	ldx enemy_idx
 	jsr ldy_slot			; Y = slot
 	lda enemy_block_r,y
@@ -2235,13 +2232,20 @@ pellet_hit_lim
 	ldy CAM_ZH
 	lda #0
 	cpx #0
-	beq .shl_rts			; blockR 0: dex/bne would wrap
+	beq .shl_body			; blockR 0: dex/bne would wrap
 .shl_add
 	clc
 	adc shot_hw_tab,y
 	bcs .shl_sat
 	dex
 	bne .shl_add
+.shl_body
+	ldy scan_dmg_all
+	cpy #SCAN_PELLET
+	beq .shl_rts
+	cmp scan_hit_x
+	bcs .shl_rts
+	lda scan_hit_x
 .shl_rts
 	rts
 .shl_sat

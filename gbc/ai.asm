@@ -3807,8 +3807,9 @@ EN_META_ROWS EnMeta
 ; ==== Player shots (A8 src/enemy.asm gun_hitscan / shotgun_hitscan / punch_try_kill) ================
 ; The A8 tests in screen pixels (FOCAL 100, 192 px): |sx - (SCREEN_CX + aim)| <= limit. Here the same
 ; test is made on the view-space tangent r = lateral / forward (8.8), so the cone is the same angle at
-; any viewport: pistol +-PISTOL_HIT_X px = tan 0.125, chaingun +-CHAIN_HIT_X px, each pellet a random
-; column -SHOT_SPREAD_HALF .. +SHOT_SPREAD_HALF - 1 and the enemy's body half-width block_r units.
+; any viewport: pistol +-PISTOL_HIT_X px = tan 0.125, chaingun +-CHAIN_HIT_X px (widened to the enemy's
+; body half-width when that is larger), each pellet a random column -SHOT_SPREAD_HALF ..
+; +SHOT_SPREAD_HALF - 1 and the enemy's body half-width block_r units.
 ; Not ported yet: barrels, switches, blood / wall splats (the A8 scans those in the same loop).
 
 DEF PISTOL_TAN  EQU (PISTOL_HIT_X * 2 + 1) * 256 / 200     ; half a pixel more, in tan 8.8 (1 px = 2.56)
@@ -4235,7 +4236,19 @@ ScanCand:
     ld a, [wScanPel]
     and a
     jr nz, .pellet
-    ld a, [wScanLim]                 ; flat: T = lim, centre 0
+    ld a, [wScanId]                  ; flat, centre 0
+    cp $40
+    jr nc, .band                     ; barrels: the band alone (A8 scan_shoot_barrels)
+    call .bodyT                      ; enemies: T = max(lim, body half-width) (A8 pellet_hit_lim)
+    ld a, [wScanLim + 1]
+    cp b
+    jr c, .cmp
+    jr nz, .band
+    ld a, [wScanLim]
+    cp c
+    jr c, .cmp
+.band:
+    ld a, [wScanLim]                 ; T = lim
     ld c, a
     ld a, [wScanLim + 1]
     ld b, a
@@ -4266,7 +4279,10 @@ ScanCand:
     ld a, h
     sbc b
     ld h, a
-    ; T = radius * 256 * 256 / f
+    call .bodyT
+    jr .cmp
+; BC = body half-width as a tan: radius * 256 * 256 / f. HL kept.
+.bodyT:
     push hl
     ld a, [wTgtR]
     ld [wDvN + 2], a
@@ -4282,6 +4298,7 @@ ScanCand:
     ld b, h
     ld c, l
     pop hl
+    ret
 .cmp:
     bit 7, h                         ; |HL| <= BC
     jr z, .abs
