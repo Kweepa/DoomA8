@@ -482,6 +482,7 @@ SHOT_DMG_ROLL	= 5			; roll_upto ceiling per pellet
 SHOT_DMG_BASE	= 1			; + roll 1..8 → 3..10
 SHOT_Z_MAX	= 32			; view-Z high max range
 SHOT_MID_H	= 3			; mid-body Y above feet (≈ ENEMY_CULL_H/2)
+BARREL_PREF_Z	= 2			; pistol/chaingun: barrel wins unless enemy is > this CAM_ZH nearer
 !if PLATFORM = PLAT_A8 {
 CHAIN_HIT_X	= 6			; |sx − SCREEN_CX| ≤ this (pixels)
 PISTOL_HIT_X	= 12			; SquareDoom aim cols 18..22 on a 40-col view

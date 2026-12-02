@@ -2123,8 +2123,16 @@ gun_hitscan
 	ldx shot_hit_i
 	cpx #$ff
 	beq .sh_th_win
-	cpy shot_hit_z
-	bcs .sh_sw			; enemy closer or tie
+	tax				; X = barrel
+	tya
+	sec
+	sbc #BARREL_PREF_Z
+	bcc .sh_th_winx			; barrel within slack of the camera
+	cmp shot_hit_z
+	beq .sh_th_winx
+	bcs .sh_sw			; enemy more than BARREL_PREF_Z nearer
+.sh_th_winx
+	txa
 .sh_th_win
 	sta shot_th
 	sty shot_hit_z
