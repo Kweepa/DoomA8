@@ -513,7 +513,7 @@ vert_hoist
 	cmp #$ff
 	bne .hyt
 	lda PROJ_Y,x
-	cmp #$c0
+	cmp #<CLIP_YMIN
 	bcs .hdone
 .hyt
 	tya
@@ -522,7 +522,7 @@ vert_hoist
 	bne .hdone
 .hy0
 	lda PROJ_Y,x
-	cmp #64
+	cmp #CLIP_YMAX+1
 	bcc .hdone
 .hyb
 	tya
@@ -536,7 +536,7 @@ vert_hoist
 	clc
 	adc #SCREEN_CX
 	sta VSX,x
-	lda #63
+	lda #SCREEN_CY
 	sec
 	sbc PROJ_Y,x
 	sta VSY,x
@@ -1025,14 +1025,14 @@ cube_clip
 	cmp #<CLIP_YMIN
 	bcs .vsy_in
 .vsy_top
-	lda #127			; 63 - CLIP_YMIN
+	lda #SCREEN_CY - CLIP_YMIN
 	rts
 .vsy0
 	lda PROJ_Y,x
 	cmp #CLIP_YMAX+1
 	bcs .vsy_bot
 .vsy_in
-	lda #63
+	lda #SCREEN_CY
 	sec
 	sbc PROJ_Y,x
 	rts
@@ -1050,11 +1050,11 @@ cube_clip
 	clc
 	adc #SCREEN_CX
 	sta x1
-	lda #63
+	lda #SCREEN_CY
 	sec
 	sbc oy0l
 	sta y0
-	lda #63
+	lda #SCREEN_CY
 	sec
 	sbc oy1l
 	sta y1
@@ -1070,10 +1070,16 @@ cube_clip
 	bmi .sx0
 	bne .sxh
 	lda nlo
-	cmp #192
+!if SCREEN_XMAX < 256 {
+	cmp #SCREEN_XMAX
 	bcc .sxok
 .sxh
-	lda #191
+	lda #SCREEN_XMAX-1
+} else {
+	rts				; hi 0 is inside a 256-wide window
+.sxh
+	lda #255
+}
 	rts
 .sx0
 	lda #0
@@ -1094,17 +1100,17 @@ cube_clip
 	tay
 	lda nlo
 	clc
-	adc #63
+	adc #SCREEN_CY
 	sta nlo
 	tya
 	adc #0
 	bmi .sy0
 	bne .syh
 	lda nlo
-	cmp #128
+	cmp #SCREEN_YMAX
 	bcc .syok
 .syh
-	lda #127
+	lda #SCREEN_YMAX-1
 	rts
 .sy0
 	lda #0
@@ -1270,7 +1276,7 @@ project_cam0_screen
 	jsr persp88
 	ldx #SCREEN_CX
 	stx rot1
-	ldx #192
+	ldx #<SCREEN_XMAX		; 0 = 256 (.pcs_bias)
 	stx rot2
 	jsr .pcs_bias
 	sta rot0
@@ -1282,9 +1288,9 @@ project_cam0_screen
 	eor #$ff
 	clc
 	adc #1
-	ldx #64
+	ldx #SCREEN_YMAX/2
 	stx rot1
-	ldx #128
+	ldx #SCREEN_YMAX
 	stx rot2
 	jsr .pcs_bias
 	tay
@@ -1313,6 +1319,10 @@ project_cam0_screen
 	bmi .pcs_b0
 	bne .pcs_bhi
 	lda nlo
+!if SCREEN_XMAX > 255 {
+	ldx rot2
+	beq .pcs_bok			; rot2 = 0: limit 256, hi 0 is in range
+}
 	cmp rot2
 	bcc .pcs_bok
 .pcs_bhi
@@ -1927,9 +1937,9 @@ try_bite_splat
 	lda CAM_XH
 	asl
 	asl
-	ldx #48
+	ldx #SPLAT_HX/2
 	stx rot1
-	ldx #96
+	ldx #SPLAT_HX_LIM
 	stx rot2
 	jsr .pcs_bias
 	sta rot0
@@ -1938,9 +1948,9 @@ try_bite_splat
 	eor #$ff
 	clc
 	adc #1
-	ldx #32
+	ldx #SPLAT_HY/2
 	stx rot1
-	ldx #64
+	ldx #SPLAT_HY
 	stx rot2
 	jsr .pcs_bias
 	tay

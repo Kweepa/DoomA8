@@ -991,7 +991,7 @@ rkt_draw_one
 	adc #0
 	sta gc_cxh
 	sec
-	lda #63
+	lda #SCREEN_CY
 	sbc gdo_cy
 	sta gc_cy
 	lda #0

@@ -19,6 +19,31 @@ TAB_STAGE	= $7000
 ; $8000-$BFFF operands external).
 AI_LINK_BASE	= $E000
 
+; Viewport window (A8 values in mem.asm). 128x192 MODE 5 pixels = hires x 0..255
+; (draw_line halves it), y 0..191. FOCAL 127 keeps the A8's horizontal FOV
+; (atan(128/127) vs atan(96/100)) and is the largest that keeps invzh 8-bit.
+SCREEN_CX	= 128
+SCREEN_XMAX	= 256
+SCREEN_CY	= 95
+SCREEN_YMAX	= 192
+SPLAT_HX_LIM	= 124			; half-x 0..123: splat_aim_half's +3 jitter stays under bit 7
+CLIP_XMIN	= -128
+CLIP_XMAX	= 127
+CLIP_YMIN	= -96
+CLIP_YMAX	= 95
+FOCAL		= 127
+LOG_FOCAL	= 224			; round(32*log2(127))
+FOV_HALF	= 32			; yaw ticks ≈ atan(SCREEN_CX/FOCAL)
+; Screen-space hit bands scaled by FOCAL 127/100.
+SHOT_FAN_X	= 15
+CHAIN_HIT_X	= 8
+PISTOL_HIT_X	= 15
+; Sprite (A8 PMG) coordinates -> viewport: the weapon stays bottom-centre
+; (A8 visual centre 184 -> 128, bottom 250 -> 192). Projected sprites go
+; through these both ways, so sy + VIEW_SPR_Y0 stays under 256.
+VIEW_SPR_X0	= 56
+VIEW_SPR_Y0	= 58
+
 ; HUD title "DoomBBC" (hud.asm), centred: (40 - 7) / 2.
 HUD_TITLE_COL	= 16
 

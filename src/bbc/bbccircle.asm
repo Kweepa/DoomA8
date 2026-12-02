@@ -2,7 +2,7 @@
 ; game code, never while the MOS owns the machine.
 !zone bbccircle
 ; Midpoint circle of radius gdo_r (>=1) round (gdo_cx, gdo_cy) in centred space, plotted red
-; (plot_red). Hires coordinates: screen x = cx + SCREEN_CX (0..191), y = 63 - cy (0..127);
+; (plot_red). Hires coordinates: screen x = cx + SCREEN_CX (0..255), y = SCREEN_CY - cy (0..191);
 ; plot_red takes x >> 1. Off-screen points are skipped. Mirror points may coincide (forced
 ; pixel, not EOR).
 rkt_circle_sc
@@ -113,9 +113,7 @@ rkt_circle_sc
 	ldx gc_xbh
 .gc_col
 	cpx #0
-	bne .gc_rts
-	cmp #192
-	bcs .gc_rts
+	bne .gc_rts			; hi 0 is inside the 256-wide window
 	lsr
 	sta x0
 	jmp plot_red
@@ -123,7 +121,7 @@ rkt_circle_sc
 .gc_row
 	cpx #0
 	bne .gc_off
-	cmp #128
+	cmp #SCREEN_YMAX
 	bcs .gc_off
 	sta y0
 	clc

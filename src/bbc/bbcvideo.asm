@@ -1,13 +1,13 @@
 ; Screen layout, buffer selection, frame clear and room palette (BBC).
-; Two 25-row buffers in shadow RAM: 9 MODE 4 HUD rows over 16 MODE 5 viewport
-; rows (96 px = 24 byte-columns, 8 black columns each side). The split itself is
-; driven from bbcirq.asm. Code that writes the shadow sits in LO (seg "leaves").
+; Two 30-row buffers in shadow RAM (bbclayout.asm): 24 MODE 5 viewport rows
+; (128 px = 32 byte-columns, 4 black columns each side) over a blank seam and the
+; MODE 4 HUD. The split itself is driven from bbcirq.asm. Code that writes the
+; shadow sits in LO (seg "leaves").
 !zone bbcvideo
 
-; HUD ink per band (black paper). Band 0: rows 0-1, band 1: rows 3-5, band 2: row 7.
-HUD_INK0	= BBC_YELLOW
-HUD_INK1	= BBC_YELLOW
-HUD_INK2	= BBC_WHITE
+; HUD ink per band (black paper). Message row, then the stat rows.
+HUD_INK_MSG	= BBC_WHITE
+HUD_INK_STAT	= BBC_YELLOW
 
 ; A8 hue nibble -> viewport paper / ink (Steve, 2026-11-29: paper black/red/blue,
 ; red only where no enemies; ink never blue; red is blood).
@@ -18,13 +18,12 @@ hue_ink		!byte BBC_WHITE, BBC_YELLOW, BBC_YELLOW, BBC_YELLOW, BBC_YELLOW, BBC_MA
 
 ; Viewport logical colours 0..3 (0 is rewritten each vsync for the hurt flash).
 vp_col		!byte BBC_BLACK, BBC_BLUE, BBC_RED, BBC_YELLOW
-view_hide	!byte 0			; bit 0 = lower HUD bands off, bit 1 = viewport black (cards)
+view_hide	!byte 0			; bit 0 = HUD ink off, bit 1 = viewport black, bit 2 = card (no split)
 
-; Row tables (cell base of byte-column 0 of each viewport row), per buffer.
+; Row tables (cell base of byte-column 0 of each viewport row) for buffer A;
+; buffer B is the same plus BUF_B - BUF_A.
 vpa_lo		!for r, 0, VP_ROWS-1 { !byte <(VP_A + r*ROWB) }
 vpa_hi		!for r, 0, VP_ROWS-1 { !byte >(VP_A + r*ROWB) }
-vpb_lo		!for r, 0, VP_ROWS-1 { !byte <(VP_B + r*ROWB) }
-vpb_hi		!for r, 0, VP_ROWS-1 { !byte >(VP_B + r*ROWB) }
 vp_row_lo	!fill VP_ROWS, 0	; draw buffer, set by set_draw_ptrs
 vp_row_hi	!fill VP_ROWS, 0
 
@@ -32,8 +31,8 @@ vp_row_hi	!fill VP_ROWS, 0
 buf_r12		!byte >(BUF_A/8), >(BUF_B/8), >(CARD_B/8)
 buf_r13		!byte <(BUF_A/8), <(BUF_B/8), <(CARD_B/8)
 
-; CRTC: MODE 4/5 timing, 25 displayed rows, vsync row 31, no interlace, no cursor.
-crtc_tab	!byte 63, 40, 49, $24, 38, 0, BUF_ROWS, 31, 0, 7, $20, 0, >(BUF_A/8), <(BUF_A/8)
+; CRTC: MODE 4/5 timing, BUF_ROWS displayed rows, vsync row GAME_R7, no interlace, no cursor.
+crtc_tab	!byte 63, 40, 49, $24, 38, 0, BUF_ROWS, GAME_R7, 0, 7, $20, 0, >(BUF_A/8), <(BUF_A/8)
 CRTC_N		= 14
 
 init_vic
@@ -73,9 +72,12 @@ set_draw_ptrs
 	bpl -
 	rts
 .sb
--	lda vpb_lo,x
+-	lda vpa_lo,x
+	clc
+	adc #<(BUF_B-BUF_A)
 	sta vp_row_lo,x
-	lda vpb_hi,x
+	lda vpa_hi,x
+	adc #>(BUF_B-BUF_A)
 	sta vp_row_hi,x
 	dex
 	bpl -

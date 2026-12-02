@@ -36,6 +36,27 @@ Disc: `!BOOT` (`bbcboot.asm` at `$7400`, `*OPT 4,2`), `DAT5`-`DAT7` (SWR 5-7: di
 | `bbcstubs.asm` | LO | not ported yet: `stamp_view`, SN76489 output |
 | `bbcboot.asm` | `$7400` | boot loader (MOS live) |
 
+## Play screen
+
+Two 30-row buffers in shadow RAM (`BUF_A` `$3000`, `BUF_B` `$5580`, end `$7B00`, below the MOS mode 7 screen
+at `$7C00`); CRTC R6 = 30, R7 = 34 (`GAME_R7`, the cards' top). Layout constants are in `bbclayout.asm`.
+
+| Rows | Content |
+|---|---|
+| 0-23 | MODE 5 viewport, 128 x 192 (32 byte-columns, 4 black columns each side) |
+| 24 | blank seam: vsync starts the frame in MODE 5; T1 hop 0 here switches to MODE 4 + message palette |
+| 25 | HUD message (A8 matrix row 5), white |
+| 26 | blank: hop 1 sets the stat ink (yellow) |
+| 27-29 | HUD stats (A8 matrix rows 2-4); frame ms (row 0, cols 0-3) on row 29 |
+
+GBC-style: no title or map name. The shared core's window is `SCREEN_XMAX` x `SCREEN_YMAX` = 256 x 192
+hires (`draw_line` halves x), set in `bbcmem.asm` with the A8 values in `mem.asm`; the A8 build stays
+byte-identical. FOCAL 127 keeps the A8's horizontal FOV (atan(128/127) vs atan(96/100)) and is the largest
+FOCAL whose `invzh` mantissa fits 8 bits; `build_bbc.py` rebuilds `invzl` / `invzh` in the HAZEL image for
+it. Screen-space hit bands (`PISTOL_HIT_X`, `CHAIN_HIT_X`, `SHOT_FAN_X`, `shot_hw_tab`) are scaled by
+127/100; the shotgun spread (`SHOT_SPREAD_MASK`, a mask) is not, so the fan is ~21% tighter in angle.
+`VIEW_SPR_X0` / `VIEW_SPR_Y0` (56 / 58) keep the weapon bottom-centre and projected sprites in a byte.
+
 ## Quicksave and MOS calls (Phase 5)
 
 - Shift-S / Shift-L run the shared QSAVE overlay (`a8qsave.asm`, BBC `qsyms.asm` from

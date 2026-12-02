@@ -955,18 +955,31 @@ splat_track
 	jsr project_cam0_screen
 	bcc .st_no
 	beq .st_no
-	cmp #191
+!if SCREEN_XMAX < 256 {
+	cmp #SCREEN_XMAX-1
 	bcs .st_no
 	adc splat_jx			; C=0; sum >= 192 also catches negative
-	cmp #192
+	cmp #SCREEN_XMAX
 	bcs .st_no
+} else {
+	cmp #255
+	bcs .st_no
+	adc splat_jx			; C=0; signed jitter: carry out is the overflow
+	bit splat_jx
+	bmi .st_jneg
+	bcs .st_no
+	bcc .st_jok
+.st_jneg
+	bcc .st_no
+.st_jok
+}
 	tax
 	tya
 	beq .st_no
-	cmp #127
+	cmp #SCREEN_YMAX-1
 	bcs .st_no
 	adc splat_jy
-	cmp #128
+	cmp #SCREEN_YMAX
 	bcs .st_no
 	tay
 	txa

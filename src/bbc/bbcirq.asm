@@ -8,16 +8,15 @@ BBC_COL_HURT	= BBC_RED		; A8 COL_HURT_A8 $48
 BBC_COL_SUIT	= BBC_GREEN		; A8 COL_SUIT_A8 $c4
 
 ; Split timing (spike_split.asm, src/bbc/README.md). Lines from the first
-; displayed line; each split sits in an all-zero row (HUD 2, 6, seam 8).
+; displayed line; each split sits in an all-zero row (seam, HUD gap; bbclayout.asm).
+; Vsync starts the frame in MODE 5 (viewport on top).
 LINE_US		= 64
-VS_TO_DISP	= 64			; (R4+1-R7)*8
+VS_TO_DISP	= (39-GAME_R7)*8	; (R4+1-R7)*8
 VS_LAT		= 3*LINE_US		; BeebEm-measured vsync offset
-T_BAND1		= 2*8+3
-T_BAND2		= 6*8+3
-T_SEAM		= 8*8+3
-D0		= (VS_TO_DISP+T_BAND1)*LINE_US-VS_LAT
-D1		= (T_BAND2-T_BAND1)*LINE_US-2	; free-run period is latch+2
-D2		= (T_SEAM-T_BAND2)*LINE_US-2
+T_SEAM		= HUD_SEAM*8+3
+T_GAP		= HUD_GAP_ROW*8+3
+D0		= (VS_TO_DISP+T_SEAM)*LINE_US-VS_LAT
+D1		= (T_GAP-T_SEAM)*LINE_US-2	; free-run period is latch+2
 
 m_snap		!byte 0				; read_input copy of mouse_turn
 m_snap_h	!byte 0
@@ -37,11 +36,9 @@ pal_view	!fill 16, 0			; MODE 5 palette, rebuilt each vsync
 !macro pe .i, .c { !byte (.i<<4) | (.c XOR 7) }
 pal_hud0
 	!for i, 0, 7 { +pe i, BBC_BLACK }
-	!for i, 8, 15 { +pe i, HUD_INK0 }
-pal_band1
-	!for i, 8, 15 { +pe i, HUD_INK1 }
-pal_band2
-	!for i, 8, 15 { +pe i, HUD_INK2 }
+	!for i, 8, 15 { +pe i, HUD_INK_MSG }
+pal_stat
+	!for i, 8, 15 { +pe i, HUD_INK_STAT }
 pal_band_off
 	!for i, 8, 15 { +pe i, BBC_BLACK }
 ; MODE 5 index -> logical colour: bit 3 = hi, bit 1 = lo.
@@ -171,10 +168,10 @@ bbc_vsync
 	sta UV_IER
 	lda #0
 	sta irq_hop
-	lda #ULA_MODE4
+	lda #ULA_MODE5
 	sta ULA_CTL
 	ldx #15
--	lda pal_hud0,x
+-	lda pal_view,x
 	sta ULA_PAL
 	dex
 	bpl -
@@ -210,7 +207,7 @@ bbc_vsync
 	jsr update_sfx
 	jmp bbc_noise
 
-; Colour 0 is the hurt / radsuit flash (A8 COLBK). view_hide bit 1 blanks the viewport, bit 0 the lower HUD bands.
+; Colour 0 is the hurt / radsuit flash (A8 COLBK). view_hide bit 1 blanks the viewport, bit 0 the HUD ink.
 build_pal_view
 	lda hurt_flash_l
 	ora hurt_flash_h
@@ -246,51 +243,43 @@ build_pal_view
 pv_tmp	!byte 0
 
 ; --- T1 hops (latch already holds the interval after the next rollover) -----
+; Hop 0, seam row: MODE 4, black paper, message ink. Hop 1, gap row: stat ink.
 bbc_hop
 	lda UV_T1CL				; clear T1 flag
 	ldx irq_hop
 	inc irq_hop
 	cpx #0
 	bne .h1
-	lda #<D2
-	sta UV_T1LL
-	lda #>D2
-	sta UV_T1LH
-	ldx #7
-	lda view_hide
-	and #1
-	bne .h0off
--	lda pal_band1,x
-	sta ULA_PAL
-	dex
-	bpl -
-	rts
-.h0off
--	lda pal_band_off,x
-	sta ULA_PAL
-	dex
-	bpl -
-	rts
-.h1	cpx #1
-	bne .h2
-	lda #$ff				; nothing after the seam until vsync restarts T1
+	lda #$ff				; nothing after the gap until vsync restarts T1
 	sta UV_T1LL
 	sta UV_T1LH
-	ldx #7
-	lda view_hide
-	and #1
-	bne .h0off
--	lda pal_band2,x
-	sta ULA_PAL
-	dex
-	bpl -
-	rts
-.h2	lda #$40				; seam is the last hop this frame
-	sta UV_IER
-	lda #ULA_MODE5
-	sta ULA_CTL
+	; Palette before the mode: a MODE 4 zero byte can use any index 0-7, and the
+	; viewport palette has paper on 2/3/6/7. MODE 5 zero bytes only use 0/1/4/5.
 	ldx #15
--	lda pal_view,x
+-	lda pal_hud0,x
+	sta ULA_PAL
+	dex
+	bpl -
+	lda #ULA_MODE4
+	sta ULA_CTL
+	lda view_hide
+	and #1
+	bne .hoff
+	rts
+.h1	lda #$40				; the gap is the last hop this frame
+	sta UV_IER
+	lda view_hide
+	and #1
+	bne .hoff
+	ldx #7
+-	lda pal_stat,x
+	sta ULA_PAL
+	dex
+	bpl -
+	rts
+.hoff
+	ldx #7
+-	lda pal_band_off,x
 	sta ULA_PAL
 	dex
 	bpl -

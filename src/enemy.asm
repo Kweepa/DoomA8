@@ -2033,7 +2033,7 @@ gun_hitscan
 	beq .sh_cone
 	lda rot1
 	sec
-	sbc #64
+	sbc #SCREEN_YMAX/2
 	bpl .sh_yabs
 	eor #$ff
 	clc
@@ -2243,8 +2243,13 @@ pellet_hit_lim
 ; Half-width px of a 1-unit radius at CAM_ZH = z: round(100 / (z + 0.5)).
 ; z = 0 saturates.
 shot_hw_tab
+!if PLATFORM = PLAT_BBC {			; FOCAL 127: the A8 row below x 127/100
+	!byte 255, 85, 51, 37, 28, 23, 19, 17, 15, 14, 13, 11, 10, 9, 9, 8
+	!byte 8, 8, 6, 6, 6, 6, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4
+} else {
 	!byte 255, 67, 40, 29, 22, 18, 15, 13, 12, 11, 10, 9, 8, 7, 7, 6
 	!byte 6, 6, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3
+}
 
 ; Mid-body blood splat on shot_hit_i (view trig loaded).
 shotgun_hit_splat
@@ -2310,7 +2315,7 @@ shotgun_miss_splat
 	lda #COL_SPLAT_MISS
 	sta splat_col
 	lda #SCREEN_CX
-	ldy #64				; viewport centre = look
+	ldy #SCREEN_YMAX/2		; viewport centre = look
 	jmp splat_spawn
 
 ; Closest barrel in the cone. A = index ($ff none), Y = its CAM_ZH.
@@ -2486,9 +2491,9 @@ splat_aim_half
 	bpl +
 	lda #0
 +
-	cmp #96
+	cmp #SPLAT_HX
 	bcc +
-	lda #95
+	lda #SPLAT_HX-1
 +
 	asl
 	sta rot2
@@ -2503,9 +2508,9 @@ splat_aim_half
 	bpl +
 	lda #0
 +
-	cmp #64
+	cmp #SPLAT_HY
 	bcc +
-	lda #63
+	lda #SPLAT_HY-1
 +
 	asl
 	tay

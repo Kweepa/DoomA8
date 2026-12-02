@@ -98,7 +98,12 @@ stamp_flash
 	stx stamp_red
 	lda #0
 	sta stamp_and
+!if SCREEN_XMAX = 192 {
 	sta stamp_xb
+} else {
+	lda #(SCREEN_XMAX-192)/16	; flash rects hold A8 viewport columns: recentre
+	sta stamp_xb
+}
 	jsr wpn_y_bob
 	sec
 	sbc #VIEW_SPR_Y0
@@ -189,7 +194,7 @@ blit_rect
 	sta src_ptr+1
 .row
 	lda stamp_y
-	cmp #128
+	cmp #SCREEN_YMAX
 	bcs .adv
 	jsr blit_scan
 .adv
@@ -356,14 +361,19 @@ stamp_anchor
 	sta stamp_xb
 .yfix
 	lda stamp_y
+!if SCREEN_YMAX > 128 {
+	cmp #$e0			; -32..-1 above the top; 128..191 is on screen
+	bcc .ypos
+} else {
 	bpl .ypos
+}
 	lda #0
 	sta stamp_y
 	beq .go
 .ypos
-	cmp #128-20
+	cmp #SCREEN_YMAX-20
 	bcc .go
-	lda #128-21
+	lda #SCREEN_YMAX-21
 	sta stamp_y
 .go
 	jmp blit_rect

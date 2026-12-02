@@ -163,7 +163,7 @@ draw_explosion
 	sta nhi
 	jsr proj_cam_to_proj
 	sec
-	lda #63				; same origin as cube.asm .to_sy
+	lda #SCREEN_CY			; same origin as cube.asm .to_sy
 	sbc nlo
 	sta oy0l
 	lda #0
@@ -234,14 +234,16 @@ draw_explosion
 .de_rts
 	rts
 
-; nlo:nhi signed screen X → A = 0..191, C=1 ok / C=0 skip.
+; nlo:nhi signed screen X → A = 0..SCREEN_XMAX-1, C=1 ok / C=0 skip.
 ; nhi=0, nlo=128..191 is the right half of the viewport — not negative.
 fx_clip_x
 	lda nhi
 	bne .cx_no
 	lda nlo
-	cmp #192
+!if SCREEN_XMAX < 256 {
+	cmp #SCREEN_XMAX
 	bcs .cx_no
+}
 	sec
 	rts
 .cx_no
@@ -253,7 +255,7 @@ fx_clip_y
 	lda nhi
 	bne .cy_no
 	lda nlo
-	cmp #128
+	cmp #SCREEN_YMAX
 	bcs .cy_no
 	sec
 	rts

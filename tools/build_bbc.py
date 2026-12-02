@@ -265,10 +265,15 @@ def segment(lab: dict[str, int], game: bytes, seg: str, phys: str) -> bytes:
     return game[off: off + n]
 
 
+BBC_FOCAL = 127  # must match FOCAL in src/bbc/bbcmem.asm (checked against the labels)
+
+
 def hazel_image(lab: dict[str, int], game: bytes) -> bytes:
     for name, want in HZ_TABLES.items():
         if lab.get(name) != want:
             sys.exit(f"HAZEL table {name} at ${lab.get(name, 0):04X}, expected ${want:04X}")
+    if lab.get("FOCAL", BBC_FOCAL) != BBC_FOCAL:
+        sys.exit(f"FOCAL is {lab['FOCAL']} in the labels, build_bbc.py BBC_FOCAL is {BBC_FOCAL}")
     img = bytearray(0x2000)
     sqt = payload(ROOT / "sqt.prg")[:0x800]
     tab = payload(ROOT / "tab.prg")
@@ -277,6 +282,14 @@ def hazel_image(lab: dict[str, int], game: bytes) -> bytes:
     img[0x0800:0x0900] = alog[256:512]  # ALOGHI
     img[0x0900:0x0A00] = log  # LOGTAB
     img[0x0A00:0x0A00 + len(rest)] = rest  # SINTAB, invzl, invzh
+    # The BBC viewport is 256x192 hires with FOCAL 127 (bbcmem.asm), not the A8's 100:
+    # rebuild invzl / invzh as tools/gentables.py does.
+    inv = [(BBC_FOCAL << 16) // d for d in range(128, 256)]
+    invzh = [(v + 128) >> 8 for v in inv]
+    if max(invzh) > 255:
+        sys.exit(f"FOCAL {BBC_FOCAL}: invzh overflows 8 bits")
+    img[0x0B40:0x0BC0] = bytes(v & 255 for v in inv)  # invzl $CB40
+    img[0x0BC0:0x0C40] = bytes(invzh)  # invzh $CBC0
     img[0x0C40:0x0D40] = alog[0:256]  # ALOGTAB
     code = segment(lab, game, "seg_hz", "phys_hz")
     base = lab["seg_hz"] - 0xC000
@@ -355,7 +368,7 @@ def build_qsave(lab: dict[str, int]) -> None:
 
 MAP_SYMS = ["QS_OVL", "end_game", "bbc_stat_glyph", "sgl_c", "show_buf", "view_hide", "vp_col", "level_num",
             "frame_flag", "in_fire", "den_arm", "src_ptr", "init_ptr", "dst_ptr", "ACCCON", "ACC_DRAW", "ACC_PLAY",
-            "BUF_A", "CARD_B", "CARD_ROWS", "CRTC_A", "CRTC_D", "sgl_bl", "sgl_bh", "BBC_BLACK", "BBC_WHITE", "BBC_RED", "BBC_GREEN"]
+            "BUF_A", "BUF_ROWS", "GAME_R7", "CARD_B", "CARD_ROWS", "CRTC_A", "CRTC_D", "sgl_bl", "sgl_bh", "BBC_BLACK", "BBC_WHITE", "BBC_RED", "BBC_GREEN"]
 
 
 def build_map_overlay(lab: dict[str, int]) -> None:

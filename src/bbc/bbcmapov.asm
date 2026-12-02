@@ -100,13 +100,15 @@ ov_main
 	jsr ov_wait
 	lda #0
 	sta view_hide
-	lda #6				; back to the game's 25 rows
+	lda #BBC_RED			; ov_show made logical 2 white; play uses it for blood
+	sta vp_col+2
+	lda #6				; back to the game's BUF_ROWS rows
 	sta CRTC_A
-	lda #25
+	lda #BUF_ROWS
 	sta CRTC_D
 	lda #7
 	sta CRTC_A
-	lda #31
+	lda #GAME_R7
 	sta CRTC_D
 	rts
 

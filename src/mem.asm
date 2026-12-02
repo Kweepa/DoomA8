@@ -55,8 +55,15 @@ VIEW_ROW	= 9			; HUD occupies rows 0–8
 VIEW_W		= 24
 VIEW_H		= 16
 VIEW_OFF	= VIEW_ROW * 40 + VIEW_COL
+!if PLATFORM = PLAT_A8 {
 SCREEN_CX	= 96			; 192px viewport centre
 SCREEN_XMAX	= 192
+SCREEN_CY	= 63			; screen y = SCREEN_CY - oy
+SCREEN_YMAX	= 128
+SPLAT_HX_LIM	= 96			; melee splat half-x clamp (.pcs_bias limit)
+}
+SPLAT_HX	= SCREEN_XMAX/2		; melee splat half-pixel window (splat_aim_half)
+SPLAT_HY	= SCREEN_YMAX/2
 MARGIN_CH	= 192			; col 24 row 0 — solid glyph, not cleared
 
 ; PAL text starts at raster 51 (YSCROLL=3). HUD 9 rows, then 16-row viewport.
@@ -397,8 +404,10 @@ frame_t0	= $CB60 + A8_OFF			; 4-byte CIA2 cascade snapshot
 frame_cy	= $CB64 + A8_OFF
 casc_now	= $CB68 + A8_OFF
 
+!if PLATFORM = PLAT_A8 {
 FOCAL		= 100
 LOG_FOCAL	= 213			; round(32*log2(100))
+}
 MESH_MAX_VERTS	= 16			; CAM/PROJ / VOC / COL_* slot count
 MESH_MAX_EDGES	= 32			; EDGE_VIS / CLIP_* slot count
 ANIM_MS		= 100			; walk step interval (ms)
@@ -415,10 +424,12 @@ KEY_I		= 16
 KEY_J		= 32
 KEY_L		= 128
 PERSP_MAX	= 127
+!if PLATFORM = PLAT_A8 {
 CLIP_XMIN	= -96			; signed offset: x 0..191
 CLIP_XMAX	= 95
 CLIP_YMIN	= -64			; y 0..127
 CLIP_YMAX	= 63
+}
 OC_LEFT		= 1
 OC_RIGHT	= 2
 OC_TOP		= 4
@@ -461,7 +472,9 @@ GRUNT_ATK_MS	= DOOM_ATK_MS	; possessed post-shot pause. Sight delay is the 0–1
 IMP_ATK_MS	= 2500		; imp post-attack pause; sight and pain leave the timer at 0. ~4 s between throws with the clip tail
 DEMON_MELEE_R	= 4		; claw Chebyshev
 PUNCH_HIT_R		= 3			; XZ chebyshev radius for fist / chainsaw
+!if PLATFORM = PLAT_A8 {
 SHOT_FAN_X	= 12			; |sx − SCREEN_CX| ≤ this for a shotgun switch hit (not the pellet fan)
+}
 SHOT_PELLETS	= 7			; pellets per shot
 SHOT_SPREAD_MASK = 63			; rnd8 & this − SHOT_SPREAD_HALF = pellet column
 SHOT_SPREAD_HALF = 32			; spread −32..+31 px
@@ -469,13 +482,17 @@ SHOT_DMG_ROLL	= 5			; roll_upto ceiling per pellet
 SHOT_DMG_BASE	= 1			; + roll 1..8 → 3..10
 SHOT_Z_MAX	= 32			; view-Z high max range
 SHOT_MID_H	= 3			; mid-body Y above feet (≈ ENEMY_CULL_H/2)
+!if PLATFORM = PLAT_A8 {
 CHAIN_HIT_X	= 6			; |sx − SCREEN_CX| ≤ this (pixels)
-PISTOL_DMG_MAX	= 16			; (rnd >> 4) + 1
 PISTOL_HIT_X	= 12			; SquareDoom aim cols 18..22 on a 40-col view
+}
+PISTOL_DMG_MAX	= 16			; (rnd >> 4) + 1
 PISTOL_FIRE_MS	= 600			; 30 ticks × 20 ms
 
 ITEM_CULL_Y	= 2			; AABB |y| vs Chebyshev XZ + pad
+!if PLATFORM = PLAT_A8 {
 FOV_HALF	= 31			; yaw ticks ≈ atan(SCREEN_CX/FOCAL)
+}
 
 ; Process SoA + mutable map state in VIC-bank scratch past profiler
 PROC_NUM	= 8
@@ -643,8 +660,10 @@ RKT_WRIST_L		= 5			; skeleton "Wrist L"
 RKT_WRIST_R		= 7			; skeleton "Wrist R"
 RKT_R			= $60			; screen-triangle half-extent 0.375
 RKT_VEL_ASR		= 5			; tip = view-vel >> 5
+!if PLATFORM = PLAT_A8 {
 VIEW_SPR_X0	= 24 + VIEW_COL * 8	; 88 — viewport (0,0) → VIC
 VIEW_SPR_Y0	= 50 + VIEW_ROW * 8	; 122
+}
 SPLAT_INSET_X	= 24		; melee cue never on viewport edge (0..191)
 SPLAT_INSET_Y	= 16		; 0..127
 EMUZ_OX		= 12			; tip −12 X (center 24px)

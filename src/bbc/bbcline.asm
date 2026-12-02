@@ -1,5 +1,5 @@
 ; MODE 5 stroke (BBC). Same entry contract as a8line.asm: draw_line takes hires
-; x 0..191 (halved here), y 0..127, caller-clipped; plot_pixel takes x 0..95 and
+; x 0..255 (halved here), y 0..191, caller-clipped; plot_pixel takes x 0..127 and
 ; clips. Lives in LO: every entry sets ACCCON X (CPU $3000-$7FFF = shadow, where
 ; both buffers live) and clears it on exit, so nothing here may read main RAM in
 ; $3000-$7FFF. Bodies keep colptr = character cell base, Y = row in cell.
@@ -18,10 +18,10 @@ plot_pixel
 	rts
 .pp
 	lda y0
-	cmp #128
+	cmp #SCREEN_YMAX
 	bcs .pp_rts
 	lda x0
-	cmp #96
+	cmp #SCREEN_XMAX/2
 	bcs .pp_rts
 	jsr bbc_addr
 	lda x0
@@ -34,7 +34,7 @@ plot_pixel
 	rts
 
 ; Red (blood %10) pixel, forced (not EOR, so mirrored circle points can coincide).
-; Same contract as plot_pixel: x0 0..95, y0 0..127 (caller clips).
+; Same contract as plot_pixel: x0 0..127, y0 0..191 (caller clips).
 plot_red
 	lda #ACC_DRAW
 	sta ACCCON
@@ -59,8 +59,8 @@ bbc_pair
 	!byte $88,$44,$22,$11
 
 ; colptr = cell base of (x0>>2, y0>>3) in the draw buffer, Y = y0 & 7. Clobbers A, X.
-; vp_row_* (set_draw_ptrs) already include the buffer, the 9 HUD rows and the
-; 8-column left gutter. (x0 & $fc) * 2 = (x0 >> 2) * 8 <= 184: no carry into hi.
+; vp_row_* (set_draw_ptrs) already include the buffer and the 4-column left
+; gutter. (x0 & $fc) * 2 = (x0 >> 2) * 8 <= 248: no carry into hi.
 bbc_addr
 	lda y0
 	lsr

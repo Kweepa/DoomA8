@@ -1,21 +1,21 @@
 ; Screen-writing leaves besides the line drawer (LO; ACCCON X set only in here).
 !zone bbcleaves
 
-; Paper over the 16x24 viewport cells of the draw buffer. One viewport character
-; row is 192 contiguous bytes; 16 absolute stores per X step, like the A8 clear.
+; Paper over the 24x32 viewport cells of the draw buffer. One viewport character
+; row is 256 contiguous bytes (X starts at 0 and wraps); 24 absolute stores per X step.
 clear_draw
 	lda #ACC_DRAW
 	sta ACCCON
 	lda #PAPER_FILL
 	ldx draw_buf
 	bne .cb
-	ldx #VP_BYTES
+	ldx #<VP_BYTES
 .ca	dex
 	!for r, 0, VP_ROWS-1 { sta VP_A + r*ROWB, x }
 	cpx #0
 	bne .ca
 	beq .cdone
-.cb	ldx #VP_BYTES
+.cb	ldx #<VP_BYTES
 .cbl	dex
 	!for r, 0, VP_ROWS-1 { sta VP_B + r*ROWB, x }
 	cpx #0

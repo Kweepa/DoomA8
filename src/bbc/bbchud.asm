@@ -1,11 +1,15 @@
 ; HUD flush (BBC): hud.asm keeps writing the A8 40x7 text matrix at HUD_SCR; this
 ; renders changed cells as MODE 4 glyphs into BOTH buffers (the HUD is single-
-; buffered on the A8 too). Matrix rows 0-5 map to buffer rows 0,1,3,4,5,7; row 6
-; (seam) is never drawn, so the split rows stay blank. Leaf: lives in LO.
+; buffered on the A8 too). GBC-style layout below the viewport (bbclayout.asm):
+; matrix row 5 (message) -> HUD_MSG_ROW, rows 2-4 (ammo / health / armour / keys)
+; -> the three stat rows. Title and map name (rows 0-1) are not shown, except the
+; frame-ms digits (row 0, cols 0-3) on the last stat row, left of the ammo icon.
+; Row 6 (seam) is never drawn, so the split rows stay blank. Leaf: lives in LO.
 !zone bbchud
 
 HUD_FLUSH_N	= 6*40
-hud_buf_row	!byte 0, 1, 3, 4, 5, 7
+HUD_FMS_COLS	= 4			; row 0 cells drawn (frame ms)
+hud_buf_row	!byte HUD_STAT_ROW+2, $ff, HUD_STAT_ROW, HUD_STAT_ROW+1, HUD_STAT_ROW+2, HUD_MSG_ROW
 hud_last	!fill HUD_FLUSH_N, 0
 hf_row		!byte 0
 hf_col		!byte 0
@@ -29,7 +33,16 @@ hud_flush
 	ldx #0
 	stx hf_row
 	stx hf_col
-.l	lda HUD_SCR,x
+.l	ldy hf_row
+	lda hud_buf_row,y
+	cmp #$ff
+	beq .n				; row not shown
+	cpy #0
+	bne +
+	lda hf_col
+	cmp #HUD_FMS_COLS
+	bcs .n
++	lda HUD_SCR,x
 	cmp hud_last,x
 	beq .n
 	sta hud_last,x
@@ -87,10 +100,10 @@ hud_glyph
 	asl
 	rol hf_dst+1
 	clc
-	adc row320_lo,y
+	adc row320_lo-HUD_MSG_ROW,y
 	sta .da+1
 	lda hf_dst+1
-	adc row320_hi,y
+	adc row320_hi-HUD_MSG_ROW,y
 	sta .da+2
 	clc
 	lda .da+1
@@ -113,8 +126,9 @@ hud_glyph
 	ldx hf_x
 	rts
 
-row320_lo	!for r, 0, HUD_ROWS-1 { !byte <(BUF_A + r*ROWB) }
-row320_hi	!for r, 0, HUD_ROWS-1 { !byte >(BUF_A + r*ROWB) }
+; Buffer A rows HUD_MSG_ROW..BUF_ROWS-1 (the only rows hud_buf_row names).
+row320_lo	!for r, HUD_MSG_ROW, BUF_ROWS-1 { !byte <(BUF_A + r*ROWB) }
+row320_hi	!for r, HUD_MSG_ROW, BUF_ROWS-1 { !byte >(BUF_A + r*ROWB) }
 
 ; Stats / map card text on the all-MODE 5 screen (20 columns x 25 rows), double height: a glyph fills
 ; character rows Y and Y+1. A = char (printable ASCII), X = column 0..19, Y = row 0..23, sgl_c = ink
