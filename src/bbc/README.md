@@ -8,7 +8,7 @@ sources are shared with the A8 build, which must stay byte-identical.
 ## Build and run
 
 ```bat
-build-bbc.bat          :: A8 build, then toolsuild_bbc.py -> doombbc.ssd (root)
+build-bbc.bat          :: A8 build, then tools\build_bbc.py -> doombbc.ssd (root)
 build-bbc.bat --no-a8  :: reuse the A8 outputs
 run-bbc.bat            :: boot doombbc.ssd in BeebEm (Master 128)
 ```
