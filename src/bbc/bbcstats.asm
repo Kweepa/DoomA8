@@ -557,7 +557,8 @@ bbc_level_stats
 	beq .ls_wt
 	lda #0
 	sta in_fire
-	rts				; view_hide stays 4: the map card follows (bbc_map_card clears it)
+	lda #SOUND_SGCOCK		; GBC ImRunB: shotgun cock on leaving each card
+	jmp play_sound			; view_hide stays 4: the map card follows (bbc_map_card clears it)
 
 ; Doom E1 par times, seconds.
 st_par	!byte 30, 75, 120, 90, 165, 180, 180, 30

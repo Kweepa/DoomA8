@@ -77,9 +77,13 @@ ov_main
 	inx
 	stx ov_s1
 	jsr ov_splats
+	lda #SOUND_RXPLOD		; the new splat lands
+	jsr play_sound
 	lda #0
 	sta ov_bl
 	jsr ov_wait
+	lda #SOUND_SGCOCK		; on to "Entering" / you are here
+	jsr play_sound
 	; ---- screen 2: A = the map + splats copied, captions, arrow; CARD_B = the same without the arrow
 	lda #0
 	sta ov_bs
@@ -98,6 +102,8 @@ ov_main
 	lda #1
 	sta ov_bl
 	jsr ov_wait
+	lda #SOUND_SGCOCK		; into the level
+	jsr play_sound
 	lda #0
 	sta view_hide
 	lda #BBC_RED			; ov_show made logical 2 white; play uses it for blood
