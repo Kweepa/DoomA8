@@ -1,10 +1,10 @@
-# Doom on the Atari 8-bit / Game Boy Color
+# Doom on the Atari 8-bit / Game Boy Color / BBC Master
 
 A line-drawn *Doom* demake for various 8-bit machines: portal rooms, stick-figure enemies, sprite weapons.
 
 ## Display
 
-The 3D view is a bitmap window alongside a text HUD. On the Atari XE, the world is still projected at 192×128 and rendered at 96x128; it's double buffered by updating display lists. On the Game Boy Color, the screen is 128x112, double buffered. Lines are unrolled Bresenham bodies.
+The 3D view is a bitmap window alongside a text HUD. On the Atari XE, the world is still projected at 192×128 and rendered at 96x128; it's double buffered by updating display lists. On the Game Boy Color, the screen is 128x112, double buffered. On the BBC Master 128, the view is a 128x192 MODE 5 window above a four-row MODE 4 HUD (raster split), double buffered in shadow RAM. Lines are unrolled Bresenham bodies.
 
 ## World
 
@@ -58,3 +58,17 @@ run-editor.bat     :: same local editor (maps, skeletons, items, par times)
 `build-gbc.bat <variant>` (`test`, `bench`, `live`, `map`, `move`, `world`, `ent`, `smoke`, `pick`, `comb`, `los`, `inter`, `pose`) builds a test ROM into `gbc\build` for the checkers in `tools\gbc_*.py`. `GBC_DEFS=-D DEBUG=1` adds the Start-button cheat. `GBC_DEFS=-D FRAME_MS=1` shows the frame-time readout on the HUD (off by default). From a cmd prompt: `set GBC_DEFS=-D FRAME_MS=1`, `build-gbc.bat`, then `set GBC_DEFS=` so it doesn't stay set for later builds. See `gbc\README.md` for the full notes.
 
 Controls: D-pad to move and turn. B + left/right strafes. A fires, Select cycles weapons. Menu: A / Start select, B goes back.
+
+## Build (BBC Master 128)
+
+6502 (ACME), built from the same shared sources as the A8 with `-DPLATFORM=2`; the A8 build stays byte-identical. Master 128 only (65C02, shadow RAM, sideways RAM banks 4-7, HAZEL). Uses the same `ACME` setting as the A8 build; set `BEEBEM` in `setup-env.bat` if BeebEm is not at `C:\app\BeebEm\BeebEm.exe`. Intermediates go to `build\bbc`.
+
+```bat
+build-bbc.bat          :: A8 build, then tools\build_bbc.py -> doombbc.ssd
+build-bbc.bat --no-a8  :: reuse the existing A8 outputs
+run-bbc.bat            :: boot doombbc.ssd in BeebEm as a Master 128
+```
+
+`BBC_DEFS` passes extra ACME defines, like `GBC_DEFS` (e.g. `set BBC_DEFS=-DBBC_TEST_EPISODE=1` makes E end the episode). Sound and menu music are SN76489. Quicksaves go to the DFS file `QSLOT` on the disc; `run-bbc.bat` clears BeebEm's write protect so they work. See `src\bbc\README.md` for the memory map, disc layout, and port notes.
+
+Controls: Up/Down move, Left/Right turn, Z/X strafe, Space or Return fires, 1-5 change weapon. Shift-S / Shift-L quicksave and quickload. Menu: cursor keys, Return/Space select, Escape goes back.
