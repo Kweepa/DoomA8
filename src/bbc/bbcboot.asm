@@ -246,15 +246,17 @@ stage_copy
 	!word .name, .load
 	!byte .bank, .dsthi, .pages, 0
 }
+; MENU first so it shows after 23K, not 83K: it uses no SWR. MENU ($0E00-$6BFF) overlaps
+; STAGE, so the SWR jobs must follow the run-menu entry.
 jobs
+	+job n_menu, LOCODE_BASE, 0, 0, 0
+	!word $ff00, 0			; name hi = $ff: run the menu
+	!byte 0, 0, 0, 0
 	+job n_dat5, STAGE, 5, $80, 64
 	+job n_dat6, STAGE, 6, $80, 64
 	+job n_dat7, STAGE, 7, $80, >(B7_DATA_END-$8000)
 	+job n_hzl, STAGE, 7, >HZ_HOLD, 32
 	+job n_gsw, STAGE, SWR_CODE, $80, 64
-	+job n_menu, LOCODE_BASE, 0, 0, 0
-	!word $ff00, 0			; name hi = $ff: run the menu
-	!byte 0, 0, 0, 0
 	+job n_gmn, $3600, 0, 0, 0
 	+job n_glo, LOCODE_BASE, 0, 0, 0
 	+job n_edata, ENEMY_DATA_BASE, 0, 0, 0
