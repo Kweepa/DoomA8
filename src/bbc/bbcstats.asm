@@ -575,9 +575,10 @@ st_s_par	!text "par",0
 
 ; ---- Entering card map -------------------------------------------------
 ; The map card is a disc overlay (tools/bbc_genmap.py, src/bbc/bbcmapov.asm): MAPC (code, node
-; table, sprites, names) loads over the LO pure span, MAPD (the 1 bpp map, 4000 B) into the free
-; heap, while the stats page stays up. It runs from next_level, after the stats and before the next level loads, so the old
-; level's heap is dead. No map PNG, no files: nothing happens.
+; table, sprites, names) loads over the LO pure span; MAPD is the map as real MODE 5 screen bytes
+; (28 rows, 8960 B) and loads straight into shadow RAM (OSBYTE &6C) at CARD_B + 4 rows, while the
+; stats page stays up in buffer A. It runs from next_level, after the stats and before the next
+; level loads. No map PNG, no files: nothing happens.
 !source "bbcmap_flag.asm"
 
 bbc_map_card
@@ -588,11 +589,13 @@ bbc_map_card
 	lda #'C'
 	ldx #<QS_OVL
 	ldy #>QS_OVL
+	clc
 	jsr bbc_map_io
 	bcs .mc_fail
-	lda #'D'
-	ldx #<end_game
-	ldy #>end_game
+	lda #'D'				; the map: MODE 5 screen bytes, straight into the second card buffer
+	ldx #<(CARD_B + 4*320)
+	ldy #>(CARD_B + 4*320)
+	sec
 	jsr bbc_map_io
 	bcs .mc_fail
 	jsr a8_nmi_on

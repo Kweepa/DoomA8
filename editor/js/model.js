@@ -2,6 +2,13 @@ import { normalizeGbSprites } from "./gbSpriteModel.js";
 import { normalizeGbWeapons } from "./gbWeaponModel.js";
 import { fontBlank, normalizeFont } from "./fontModel.js";
 import {
+  IM_MODEL_KEYS,
+  IM_ORBIT_DIST_MAX,
+  IM_ORBIT_DIST_MIN,
+  imBlank,
+  normalizeIntermission,
+} from "./intermissionModel.js";
+import {
   ROOM_SHAPES,
   clampRoomShape,
   clampQuarter,
@@ -3780,6 +3787,7 @@ export function parseEditorState(raw) {
     raw.mode === "gbsprites" ||
     raw.mode === "gbweapons" ||
     raw.mode === "font" ||
+    raw.mode === "intermission" ||
     raw.mode === "build"
   ) {
     d.mode = raw.mode;
@@ -3857,6 +3865,26 @@ export function parseEditorState(raw) {
       z: num(tgt.z, d.itemOrbit.target.z),
     },
   };
+  d.intermissionKey =
+    raw.intermissionKey === "layout" || IM_MODEL_KEYS.includes(raw.intermissionKey)
+      ? raw.intermissionKey
+      : "layout";
+  const imo = raw.intermissionModelOrbit || {};
+  const imt = imo.target || {};
+  d.intermissionModelOrbit = {
+    yaw: num(imo.yaw, 0.6),
+    pitch: Math.max(-1.4, Math.min(1.4, num(imo.pitch, 0.35))),
+    dist: Math.max(IM_ORBIT_DIST_MIN, Math.min(IM_ORBIT_DIST_MAX, num(imo.dist, 56))),
+    target: { x: num(imt.x, 0), y: num(imt.y, 0), z: num(imt.z, 0) },
+  };
+  const ilo = raw.intermissionLayoutOrbit || {};
+  const ilt = ilo.target || {};
+  d.intermissionLayoutOrbit = {
+    yaw: num(ilo.yaw, 0.55),
+    pitch: Math.max(-1.4, Math.min(1.4, num(ilo.pitch, 0.45))),
+    dist: Math.max(IM_ORBIT_DIST_MIN, Math.min(IM_ORBIT_DIST_MAX, num(ilo.dist, 240))),
+    target: { x: num(ilt.x, 0), y: num(ilt.y, 0), z: num(ilt.z, 0) },
+  };
   return d;
 }
 
@@ -3885,6 +3913,7 @@ export function createDefaultDocument() {
     gbSprites: normalizeGbSprites(null),
     gbWeapons: normalizeGbWeapons(null),
     font: fontBlank(),
+    intermission: imBlank(),
   };
 }
 
@@ -4003,6 +4032,7 @@ export function normalizeDocument(raw) {
   doc.gbSprites = normalizeGbSprites(raw.gbSprites);
   doc.gbWeapons = normalizeGbWeapons(raw.gbWeapons);
   doc.font = normalizeFont(raw.font);
+  doc.intermission = normalizeIntermission(raw.intermission);
   doc.items = parseItemMeshes(migrateItemMeshes(raw.items, fromVersion));
   doc.editor = parseEditorState(raw.editor);
   doc.enemies = (doc.enemies || []).filter((e) => DOOM_SPRITE_PREFIX[e.name]);

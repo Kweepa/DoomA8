@@ -525,3 +525,26 @@ export async function writeFontFile(text) {
   await w.write(text);
   await w.close();
 }
+
+const INTERMISSION_FILE = "intermission.json";
+
+/** Raw text of editor/intermission.json, or null when absent. */
+export async function readIntermissionFile() {
+  if (!projectDirHandle) return null;
+  try {
+    const editor = await projectDirHandle.getDirectoryHandle("editor");
+    const fh = await editor.getFileHandle(INTERMISSION_FILE);
+    return await (await fh.getFile()).text();
+  } catch {
+    return null;
+  }
+}
+
+export async function writeIntermissionFile(text) {
+  if (!projectDirHandle) return;
+  const editor = await projectDirHandle.getDirectoryHandle("editor");
+  const fh = await editor.getFileHandle(INTERMISSION_FILE, { create: true });
+  const w = await fh.createWritable();
+  await w.write(text);
+  await w.close();
+}

@@ -1,0 +1,11 @@
+# Level nodes on bbc_map.png, E1M1..E1M8, one "x y" per line, in the PNG's own pixel coordinates (320x224).
+# The splat is centred on the node; the "you are here" arrow's tip (bottom corner) is on it.
+# Prepopulated from Doom's episode 1 lnodes (320x200 space), moved 12 lines down for the 224-line map.
+206 173
+157 139
+66 127
+229 108
+133 84
+171 54
+84 47
+136 34

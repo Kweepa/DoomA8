@@ -2,6 +2,7 @@
 !zone bbchw
 
 OSFILE		= $ffdd
+OSBYTE		= $fff4
 OSWRCH		= $ffee
 OSBYTE		= $fff4
 OSCLI		= $fff7

@@ -15,6 +15,7 @@ JS_ORDER = [
     "js/gbSpriteModel.js",
     "js/gbWeaponModel.js",
     "js/fontModel.js",
+    "js/intermissionModel.js",
     "js/model.js",
   "js/math3d.js",
   "js/gizmo.js",
@@ -26,6 +27,7 @@ JS_ORDER = [
     "js/previewView.js",
     "js/animView.js",
     "js/itemView.js",
+    "js/intermissionView.js",
     "js/gbSpriteView.js",
     "js/gbWeaponView.js",
     "js/fontView.js",
@@ -87,6 +89,7 @@ def main() -> None:
       <button type="button" id="btn-mode-gbsprites" title="Game Boy weapon, flash, blood and spark sprites">GB Sprites</button>
       <button type="button" id="btn-mode-gbweapons" title="Game Boy weapon period and recoil / pump / punch timing, with a firing preview">Weapons</button>
       <button type="button" id="btn-mode-font" title="8x8 UI font (A8 and Game Boy HUD), saved to editor/font.json">Font</button>
+      <button type="button" id="btn-mode-intermission" title="Intermission map wireframe models (craters + 8 bases) and BBC perspective layout">Intermission</button>
       <button type="button" id="btn-mode-build">Build</button>
     </div>
     <div class="toolbar-actions" id="draw-mode-group" role="group" aria-label="Draw mode">
@@ -159,6 +162,14 @@ def main() -> None:
         <h2>Doors</h2>
         <ul id="door-mesh-list" class="object-list"></ul>
       </section>
+      <section id="intermission-left" hidden>
+        <h2>Scene</h2>
+        <ul id="im-scene-list" class="object-list"></ul>
+        <h2>Craters</h2>
+        <ul id="im-crater-list" class="object-list"></ul>
+        <h2>Bases</h2>
+        <ul id="im-base-list" class="object-list"></ul>
+      </section>
     </aside>
 
     <section class="center">
@@ -175,7 +186,19 @@ def main() -> None:
           <canvas id="stick-front-canvas"></canvas>
           <span class="stick-label">Front</span>
         </div>
+        <div class="stick-pane im-ortho-pane" id="im-ortho-top" hidden>
+          <canvas id="im-ortho-top-canvas"></canvas>
+          <span class="stick-label">Top (X/Z)</span>
+        </div>
         <canvas id="view-canvas" tabindex="0"></canvas>
+        <div class="stick-pane im-ortho-pane" id="im-ortho-front" hidden>
+          <canvas id="im-ortho-front-canvas"></canvas>
+          <span class="stick-label">Front (X/Y)</span>
+        </div>
+        <div class="stick-pane im-ortho-pane" id="im-ortho-left" hidden>
+          <canvas id="im-ortho-left-canvas"></canvas>
+          <span class="stick-label">Left (Z/Y)</span>
+        </div>
       </div>
       <p class="hint" id="hint"></p>
       <div id="build-panel" class="build-panel" hidden></div>
@@ -193,6 +216,13 @@ def main() -> None:
         </div>
         <p class="muted" id="preview-hint">Drag L/R to rotate · U/D to walk</p>
 {pistol_img}      </div>
+      <div id="im-preview-panel" class="preview-panel panel" hidden>
+        <h2>Camera Preview</h2>
+        <div class="preview-frame preview-3d-frame">
+          <canvas id="im-preview-canvas"></canvas>
+        </div>
+        <p class="muted" id="im-preview-hint">Drag to aim · 160×224 wide px (BBC)</p>
+      </div>
       <div id="overhead-panel" class="preview-panel panel">
         <div class="toolbar-actions ortho-tabs" role="group" aria-label="Ortho view">
           <button type="button" id="btn-ortho-top" class="active">Top</button>

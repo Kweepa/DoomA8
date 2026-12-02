@@ -355,6 +355,7 @@ mos_leave
 ; MOS error (no disc, read-only, not found): BRKV catches it and unwinds.
 QSO_BYTES_BBC	= 640
 qio_op		!byte 0
+qio_sh		!byte 0			; 1 = OSFILE load goes to shadow RAM (map card)
 qio_sp		!byte 0
 qio_name	!text "QSLOT", 13
 qio_blk
@@ -395,7 +396,15 @@ bbc_qso_io
 	lda qio_op
 	cmp #$57
 	beq .save
-	lda #0
+	lda qio_sh				; OSBYTE &6C: filing system transfers go to shadow RAM
+	beq +
+	lda #$6c
+	ldx #1
+	ldy #0
+	jsr OSBYTE
+	ldx #<qio_blk			; OSBYTE trashed X / Y
+	ldy #>qio_blk
++	lda #0
 	sta qio_exec			; exec lo 0: load at qio_load
 	lda #$ff
 	jsr OSFILE
@@ -407,7 +416,12 @@ bbc_qso_io
 	clc
 .done
 	php
-	sei
+	lda qio_sh
+	beq +
+	lda #$6c				; back to main RAM for the MOS
+	ldx #0
+	jsr OSBYTE
++	sei
 	lda qio_brkv
 	sta BRKV
 	lda qio_brkv+1
@@ -423,11 +437,15 @@ qio_brk
 qio_brkv	!word 0
 
 ; --- level-end map files over OSFILE -------------------------------------------
-; A = file suffix ("MAPC" overlay, "MAPD" map data), X/Y = load address. C=1 if the file
-; is missing or the disc is not there. Same MOS round trip as the quicksave slot.
+; A = file suffix ("MAPC" overlay, "MAPD" map screen bytes), X/Y = load address, C on entry = load to
+; shadow RAM (OSBYTE &6C). C=1 on return if the file is missing or the disc is not there.
+; Same MOS round trip as the quicksave slot.
 map_nm		!text "MAPC", 13
 bbc_map_io
 	sta map_nm+3
+	lda #0
+	rol
+	sta qio_sh
 	lda #<map_nm
 	sta qio_bname
 	lda #>map_nm
@@ -435,6 +453,8 @@ bbc_map_io
 	lda #$52
 	jsr bbc_qso_io
 	php
+	lda #0
+	sta qio_sh
 	lda #<qio_name
 	sta qio_bname
 	lda #>qio_name

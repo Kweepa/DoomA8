@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""BBC level-end map card data: ui/intermission/bbc_map.png (320x200, traced from the PC intermission map).
+"""BBC level-end map card data: ui/intermission/bbc_map.png (320x224, traced from the PC intermission map).
 
 Writes into build/bbc (default):
-  MAPD.bin           the map as 1 bit per pixel, 160x200 (each pair of source columns ORed), in the order the
-                     overlay expands it: for each character row (25), each scanline (8), each character column
-                     (20): one byte, bit 7 = leftmost pixel. 4000 bytes, loaded to the free heap. The map sits on character rows 4..28 (the cards run the CRTC at 29 rows), under the double-height captions.
+  MAPD.bin           the map as MODE 5 screen bytes, 28 character rows (8960 B), loaded by OSFILE straight into shadow
+                     RAM (OSBYTE &6C) at the second card buffer + 4 rows: green pixels = logical colour 1, red = 3.
   bbcmap_data.asm    overlay data (assembled into MAPC, src/bbc/bbcmapov.asm): the eight node records, the one-colour
                      sprites (splat, the two arrows, "you are here" text) and the level names.
   bbcmap_flag.asm    MAP_PRESENT = 0 / 1 for the game.
 Without the PNG nothing is written to the disc and next_level goes straight on.
 
-Placement follows the GBC (tools/gbc_genintermission.py): Doom's lnodes[0] are the PC node positions in 320x200;
-x is halved to the 160-pixel screen, y is 1:1. The ui/intermission/WI*_160.png sprites are 1 pixel = 1 GBC
+Node positions come from ui/intermission/bbc_map_nodes.txt (PNG pixel coordinates; prepopulated from Doom's lnodes[0]);
+x is halved to the 160-pixel screen, y is 1:1 (+32 for the caption rows). Sprite placement follows the GBC
+(tools/gbc_genintermission.py). The ui/intermission/WI*_160.png sprites are 1 pixel = 1 GBC
 pixel at 0.64 vertical scale, so they are stretched vertically by 1 / 0.64 here (nearest neighbour).
     python tools/bbc_genmap.py [outdir]
 """
@@ -26,14 +26,13 @@ UI = ROOT / "ui" / "intermission"
 PNG = UI / "bbc_map.png"
 MAPS = ROOT / "editor" / "maps"
 
-NODES = [(185, 164), (148, 143), (69, 122), (209, 102), (116, 89), (166, 55), (71, 56), (135, 29)]
+NODES_TXT = UI / "bbc_map_nodes.txt"
 URH_OFF = [(-2, 15), (62, 15)]           # WIURH0 / WIURH1 lump offsets (text right of / left of the node)
-MAP_ROWS = 25
-MAP_H = MAP_ROWS * 8                    # 200 lines, as drawn
+MAP_ROWS = 28
+MAP_H = MAP_ROWS * 8                    # 224 lines, as drawn (320x224 PNG)
 MAP_Y0 = 32                             # first map line on the screen: under the 4 caption rows
-VSCALE = 1.0
 YSCALE = 1 / 0.64                       # GBC sprites were prepared for a 0.64 vertical scale
-W, H = 160, 200
+W, H = 160, 256
 ARROW_W, TEXT_W = 8, 24
 
 
@@ -52,6 +51,18 @@ def sprite(name, to_h=None):
     return w, dh, b"".join(rows)
 
 
+def read_nodes():
+    """ui/intermission/bbc_map_nodes.txt: eight "x y" lines in the PNG's pixel coordinates (320x224)."""
+    nodes = []
+    for line in NODES_TXT.read_text().splitlines():
+        f = line.split("#")[0].split()
+        if f:
+            nodes.append((int(f[0]), int(f[1])))
+    if len(nodes) != 8 or any(not (0 <= x < 320 and 0 <= y < MAP_H) for x, y in nodes):
+        sys.exit(f"bbc_genmap: {NODES_TXT.name} needs 8 nodes inside 320x{MAP_H}")
+    return nodes
+
+
 def level_names():
     names = []
     for i in range(1, 9):
@@ -60,27 +71,35 @@ def level_names():
 
 
 def map_bits():
-    im = Image.open(PNG).convert("L")
-    if im.size != (320, 200):
-        sys.exit(f"bbc_genmap: {PNG.name} is {im.size[0]}x{im.size[1]}; need 320x200")
+    """The map as MODE 5 screen bytes: 28 character rows x (40 byte columns x 8 lines). Logical colours:
+    1 = green (low plane), 3 = red (both planes); black stays 0. Each pair of source columns becomes one pixel
+    (the left one, unless it is black)."""
+    im = Image.open(PNG).convert("RGB")
+    if im.size != (320, MAP_H):
+        sys.exit(f"bbc_genmap: {PNG.name} is {im.size[0]}x{im.size[1]}; need 320x{MAP_H}")
     px = im.load()
 
-    def lit(x, y):
-        return px[2 * x, y] > 127 or px[2 * x + 1, y] > 127
+    def colour(x, y):
+        r, g, b = px[x, y]
+        if r > 127:
+            return 3                      # red (yellow too)
+        if g > 127:
+            return 1                      # green
+        return 0
 
-    def row_lit(y, col, p):
-        s0 = int(y * 200 / MAP_H)
-        s1 = max(s0, int((y + 1) * 200 / MAP_H - 1e-9))
-        return any(lit(col * 8 + p, sy) for sy in range(s0, s1 + 1))
+    def pm(v, p):
+        return ((v >> 1) << (7 - p)) | ((v & 1) << (3 - p))
 
     out = bytearray()
     for cr in range(MAP_ROWS):
-        for line in range(8):
-            y = cr * 8 + line
-            for col in range(20):
+        for bc in range(40):
+            for line in range(8):
+                y = cr * 8 + line
                 b = 0
-                for p in range(8):
-                    b = (b << 1) | (1 if row_lit(y, col, p) else 0)
+                for p in range(4):
+                    x = bc * 4 + p
+                    v = colour(2 * x, y) or colour(2 * x + 1, y)
+                    b |= pm(v, p)
                 out.append(b)
     return bytes(out)
 
@@ -110,8 +129,8 @@ def main():
     assert (sw, aw, tw) == (16, ARROW_W, TEXT_W)
 
     nodes = []
-    for nx, ny in NODES:
-        cx, cy = nx * 0.5, ny * VSCALE + MAP_Y0
+    for nx, ny in read_nodes():
+        cx, cy = nx * 0.5, ny + MAP_Y0
         splat_xy = (round(cx - sw / 2), round(cy - sh / 2))
         left0 = round((nx - URH_OFF[0][0]) * 0.5)
         ay = round(cy) - ah                  # the arrow's bottom edge on the node
@@ -128,7 +147,7 @@ def main():
         for v in (sx, ax, tx):
             assert 0 <= v + 0 < W, v
         for v in (sy, ay, ty):
-            assert 0 <= v < H + MAP_Y0, v
+            assert 0 <= v < H, v
 
     names = level_names()
     o = ["; generated by tools/bbc_genmap.py", f"SPLAT_H = {sh}", f"ARROW_H = {ah}", f"TEXT_H = {th}", ""]

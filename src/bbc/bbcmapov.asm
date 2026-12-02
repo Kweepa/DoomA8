@@ -1,16 +1,17 @@
 ; Level-end map card overlay (BBC). Assembled by tools/build_bbc.py with the game's symbols (mapsyms.asm)
-; to MAPC, loaded at QS_OVL over the LO pure span by bbc_map_card (bbcstats.asm) and run once:
-;   - expands the 1 bpp map (MAPD, loaded at end_game) into buffer A as MODE 5 pixels, logical colour 1 (white)
-;   - a red splat (colour 3) on every finished level, the "you are here" arrow + text (colour 2) on the next
-;   - screen 1: <level> / Finished; fire; screen 2: Entering / <level> with colour 2 blinking; fire
-; Everything that touches the shadow screen runs here (LO), everything it reads there is in LO or low RAM.
+; to MAPC, loaded at QS_OVL over the LO pure span by bbc_map_card (bbcstats.asm) and run once.
+; The map itself (MAPD: 28 rows of real MODE 5 screen bytes) is already in shadow RAM at CARD_B + 4 rows,
+; loaded there by OSFILE with OSBYTE &6C routing the transfer to shadow RAM. Here:
+;   screen 1 (CARD_B, 32 rows): a red splat on every finished level, "<level> / Finished", fire
+;   screen 2 (A): the same picture copied, "Entering / <level>", the "you are here" arrow + text
+;                 (logical colour 2, blinking), fire
+; Everything that touches the shadow screen runs here (LO); everything it reads there is in LO or low RAM.
 ; ZP is free: the game is between levels.
 !zone bbcmapov
 
 !source "mapsyms.asm"
 
-BOUNCE		= $1400			; 160 B: one character row of the map, staged below $3000
-MAPD		= end_game
+CAP_BYTES	= 4 * 320			; the four caption rows
 
 *= QS_OVL
 	jmp ov_main
@@ -19,10 +20,6 @@ MAPD		= end_game
 
 pm_all		!byte $88, $44, $22, $11
 pm_hi		!byte $80, $40, $20, $10
-ov_row		!byte 0
-ov_k		!byte 0
-ov_l		!byte 0
-ov_b		!byte 0
 ov_i		!byte 0
 ov_c		!byte 0
 ov_x		!byte 0
@@ -33,17 +30,26 @@ ov_bx		!byte 0
 ov_t		!byte 0
 ov_col		!byte 0
 ov_bl		!byte 0
-ov_bs		!byte 0			; buffer being drawn / shown: 0 = A, 2 = CARD_B (29 rows)
+ov_bs		!byte 0			; buffer being drawn: 0 = A, 2 = CARD_B (32 rows)
+ov_s0		!byte 0
+ov_s1		!byte 0
 
 ov_main
-	lda #2				; screen 1 into CARD_B while A (the stats) stays up
+	lda #2				; screen 1 is CARD_B, with the map already in it; A (the stats) stays up
 	sta ov_bs
-	jsr ov_draw
-	lda #1
+	jsr ov_base
+	jsr ov_clear4
+	lda #0				; splats for the levels before this one
+	sta ov_s0
+	ldx level_num
+	dex
+	stx ov_s1
+	jsr ov_splats
+	lda #2				; the finished level, white
 	sta sgl_c
 	ldx level_num
 	dex
-	jsr ov_namep			; the finished level, white
+	jsr ov_namep
 	ldx #0
 	jsr ov_text
 	lda #3
@@ -56,13 +62,56 @@ ov_main
 	ldx #2
 	jsr ov_text
 	jsr ov_show
+	ldx #50				; one second, then the new splat
+.pz
+	txa
+	pha
+	jsr ov_frame
+	pla
+	tax
+	dex
+	bne .pz
+	ldx level_num
+	dex
+	stx ov_s0
+	inx
+	stx ov_s1
+	jsr ov_splats
 	lda #0
 	sta ov_bl
 	jsr ov_wait
-	lda #0				; screen 2 into buffer A, behind screen 1
+	; ---- screen 2: A = the map + splats copied, captions, arrow; CARD_B = the same without the arrow
+	lda #0
 	sta ov_bs
-	jsr ov_draw
+	jsr ov_base
+	jsr ov_clear4
+	jsr ov_copy
+	jsr ov_caps2
 	jsr ov_arrow
+	lda ov_bs
+	sta show_buf
+	lda #2
+	sta ov_bs
+	jsr ov_base
+	jsr ov_clear4
+	jsr ov_caps2
+	lda #1
+	sta ov_bl
+	jsr ov_wait
+	lda #0
+	sta view_hide
+	lda #6				; back to the game's 25 rows
+	sta CRTC_A
+	lda #25
+	sta CRTC_D
+	lda #7
+	sta CRTC_A
+	lda #31
+	sta CRTC_D
+	rts
+
+; "Entering" (red) / the next level (white) into the buffer set by ov_base.
+ov_caps2
 	lda #3
 	sta sgl_c
 	lda #<ov_s_enter
@@ -72,125 +121,83 @@ ov_main
 	lda #6
 	ldx #0
 	jsr ov_text
-	lda #1
+	lda #2
 	sta sgl_c
 	ldx level_num
-	jsr ov_namep			; the next level, white
+	jsr ov_namep
 	ldx #2
-	jsr ov_text
-	jsr ov_show
-	lda #1
-	sta ov_bl
-	jsr ov_wait
-	lda #0
-	sta view_hide
-	lda #6				; back to 25 rows
-	sta CRTC_A
-	lda #25
-	sta CRTC_D
+	jmp ov_text
+
+; dst_ptr, sgl_bl/bh = the buffer being drawn (ov_bs).
+ov_base
+	lda #<BUF_A
+	ldx #>BUF_A
+	ldy ov_bs
+	beq +
+	lda #<CARD_B
+	ldx #>CARD_B
++	sta dst_ptr
+	sta sgl_bl
+	stx dst_ptr+1
+	stx sgl_bh
 	rts
 
-; Map and a splat on every finished level, buffer A. Ends with ACC_PLAY.
-ov_draw
-	; ---- map -> buffer A
-	lda #<MAPD
-	sta src_ptr
-	lda #>MAPD
-	sta src_ptr+1
-	jsr ov_base
-	lda #ACC_DRAW			; clear the four caption rows; dst_ptr ends on the map
+; Zero the four caption rows of the buffer at dst_ptr.
+ov_clear4
+	lda #ACC_DRAW
 	sta ACCCON
+	lda dst_ptr
+	sta init_ptr
+	lda dst_ptr+1
+	sta init_ptr+1
 	ldx #5
 	lda #0
 	tay
 .cl
-	sta (dst_ptr),y
+	sta (init_ptr),y
 	iny
 	bne .cl
-	inc dst_ptr+1
+	inc init_ptr+1
 	dex
 	bne .cl
 	lda #ACC_PLAY
 	sta ACCCON
-	lda #25
-	sta ov_row
-.row
-	ldy #159
-.bn
-	lda (src_ptr),y
-	sta BOUNCE,y
-	dey
-	cpy #$ff
-	bne .bn
-	clc
-	lda src_ptr
-	adc #160
-	sta src_ptr
-	bcc +
-	inc src_ptr+1
-+	lda dst_ptr
-	sta init_ptr
-	lda dst_ptr+1
-	sta init_ptr+1
+	rts
+
+; The map rows of CARD_B -> the same rows of A (28 rows = 35 pages).
+ov_copy
 	lda #ACC_DRAW
 	sta ACCCON
-	lda #0
-	sta ov_k
-.col
-	ldx ov_k
-	lda #0
-	sta ov_l
-.line
-	ldy ov_l
-	lda BOUNCE,x
-	sta ov_b
-	lsr
-	lsr
-	lsr
-	lsr
-	sta (init_ptr),y
-	tya
-	ora #8
-	tay
-	lda ov_b
-	and #15
-	sta (init_ptr),y
-	txa
-	clc
-	adc #20
-	tax
-	inc ov_l
-	lda ov_l
-	cmp #8
-	bcc .line
-	clc
-	lda init_ptr
-	adc #16
+	lda #<(CARD_B + CAP_BYTES)
+	sta src_ptr
+	lda #>(CARD_B + CAP_BYTES)
+	sta src_ptr+1
+	lda #<(BUF_A + CAP_BYTES)
 	sta init_ptr
-	bcc +
+	lda #>(BUF_A + CAP_BYTES)
+	sta init_ptr+1
+	ldx #35
+	ldy #0
+.cp
+	lda (src_ptr),y
+	sta (init_ptr),y
+	iny
+	bne .cp
+	inc src_ptr+1
 	inc init_ptr+1
-+	inc ov_k
-	lda ov_k
-	cmp #20
-	bcc .col
+	dex
+	bne .cp
 	lda #ACC_PLAY
 	sta ACCCON
-	clc
-	lda dst_ptr
-	adc #<320
-	sta dst_ptr
-	lda dst_ptr+1
-	adc #>320
-	sta dst_ptr+1
-	dec ov_row
-	beq +
-	jmp .row
-+
+	rts
+
+; A splat on levels ov_s0 .. ov_s1-1.
+ov_splats
 	lda #ACC_DRAW
 	sta ACCCON
-	ldx #0
+	ldx ov_s0
 .sp
-	cpx level_num
+	cpx ov_s1
 	bcs .spd
 	stx ov_i
 	lda nsx,x
@@ -216,27 +223,13 @@ ov_draw
 	sta ACCCON
 	rts
 
-; dst_ptr, sgl_bl/bh = the buffer being drawn (ov_bs).
-ov_base
-	lda #<BUF_A
-	ldx #>BUF_A
-	ldy ov_bs
-	beq +
-	lda #<CARD_B
-	ldx #>CARD_B
-+	sta dst_ptr
-	sta sgl_bl
-	stx dst_ptr+1
-	stx sgl_bh
-	rts
-
 ; The next level's arrow and "you are here" text.
 ov_arrow
 	lda #ACC_DRAW
 	sta ACCCON
 	ldx level_num			; the next level's node (0-based index)
 	stx ov_i
-	lda #2
+	lda #3
 	sta ov_c
 	lda nax,x
 	sta ov_x
@@ -295,17 +288,23 @@ ov_namep
 	lsr
 	rts
 
+; Palette (0 black, 1 green, 2 white, 3 red), a full 32-row screen, show the buffer ov_bs.
 ov_show
 	lda #BBC_BLACK
 	sta vp_col
-	lda #BBC_WHITE
+	lda #BBC_GREEN
 	sta vp_col+1
-	lda #BBC_RED
+	lda #BBC_WHITE
 	sta vp_col+2
+	lda #BBC_RED
 	sta vp_col+3
-	lda #6				; CRTC R6: 29 rows from here on
+	lda #6				; CRTC R6 / R7: a full 32-row screen from here on
 	sta CRTC_A
 	lda #CARD_ROWS
+	sta CRTC_D
+	lda #7
+	sta CRTC_A
+	lda #34
 	sta CRTC_D
 	lda ov_bs
 	sta show_buf
@@ -313,7 +312,7 @@ ov_show
 	sta view_hide
 	rts
 
-; Fire to continue; ov_bl = 1 blinks colour 2 (arrow and text).
+; Fire to continue; ov_bl = 1 blinks the arrow by flipping between A (with it) and CARD_B (without).
 ov_wait
 .rel
 	lda #0
@@ -330,10 +329,10 @@ ov_wait
 	lda ov_t
 	and #31
 	cmp #20
-	lda #BBC_RED
+	lda #0				; arrow on (buffer A) for 20 frames of 32, off (CARD_B) for 12
 	bcc +
-	lda #BBC_BLACK
-+	sta vp_col+2
+	lda #2
++	sta show_buf
 .nb
 	lda in_fire
 	beq .wt
@@ -426,13 +425,11 @@ ov_spr
 ov_ro	!byte 0
 ov_px	!byte 0
 ov_bit	!byte 0
+ov_b	!byte 0
 
-; X = pixel x (0..159), Y = pixel y (0..199), ov_c = 2 (hi plane) / 3 (both). ACC_DRAW set.
+; X = pixel x (0..159), Y = pixel y (0..255), ov_c = 2 (hi plane) / 3 (both). ACC_DRAW set.
 ov_plot
 	cpx #160
-	bcc +
-	rts
-+	cpy #232
 	bcc +
 	rts
 +
@@ -504,13 +501,12 @@ ov_plot
 	lda pm_all,x
 +	ora ov_t2
 	sta (init_ptr),y
-.pl_r
 	rts
 ov_x2	!byte 0
 ov_y2	!byte 0
 ov_t2	!byte 0
 
 ov_end
-!if ov_end > BOUNCE {
-	!error "map overlay runs into the bounce buffer: end=", ov_end
+!if ov_end > QS_OVL + $700 {
+	!error "map overlay runs past the LO pure span: end=", ov_end
 }

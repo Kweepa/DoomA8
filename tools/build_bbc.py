@@ -355,7 +355,7 @@ def build_qsave(lab: dict[str, int]) -> None:
 
 MAP_SYMS = ["QS_OVL", "end_game", "bbc_stat_glyph", "sgl_c", "show_buf", "view_hide", "vp_col", "level_num",
             "frame_flag", "in_fire", "den_arm", "src_ptr", "init_ptr", "dst_ptr", "ACCCON", "ACC_DRAW", "ACC_PLAY",
-            "BUF_A", "CARD_B", "CARD_ROWS", "CRTC_A", "CRTC_D", "sgl_bl", "sgl_bh", "BBC_BLACK", "BBC_WHITE", "BBC_RED"]
+            "BUF_A", "CARD_B", "CARD_ROWS", "CRTC_A", "CRTC_D", "sgl_bl", "sgl_bh", "BBC_BLACK", "BBC_WHITE", "BBC_RED", "BBC_GREEN"]
 
 
 def build_map_overlay(lab: dict[str, int]) -> None:
@@ -447,7 +447,7 @@ def main() -> int:
     ]
     if (OUT / "MAPC.bin").exists():
         files.append(SsdFile("MAPC", (OUT / "MAPC.bin").read_bytes(), lab["QS_OVL"], lab["QS_OVL"]))
-        files.append(SsdFile("MAPD", (OUT / "MAPD.bin").read_bytes(), lab["end_game"], lab["end_game"]))
+        files.append(SsdFile("MAPD", (OUT / "MAPD.bin").read_bytes(), lab["CARD_B"] + 4 * 320, lab["CARD_B"] + 4 * 320))
     ssd = ROOT / "doombbc.ssd"
     write_ssd(ssd, files, title="DOOM", boot_opt=2)
 

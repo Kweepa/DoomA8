@@ -150,6 +150,8 @@ import {
   writeMapFiles,
   readFontFile,
   writeFontFile,
+  readIntermissionFile,
+  writeIntermissionFile,
   readProjectBytes,
 } from "./io.js";
 import { showBuildView } from "./buildView.js";
@@ -183,6 +185,29 @@ import {
   fontStats,
   fontToJson,
 } from "./fontModel.js";
+import {
+  IM_BASE_KEYS,
+  IM_MAX_LINES,
+  IM_MAX_VERTS,
+  IM_MODEL_KEYS,
+  imClampCoord,
+  imClampFov,
+  imClampLayoutPos,
+  imClampPitch,
+  imClampRotDeg,
+  imClampScale,
+  imFromJson,
+  imModelLabel,
+  imModelStats,
+  imToJson,
+  imTotalStats,
+  normalizeIntermission,
+} from "./intermissionModel.js";
+import {
+  IntermissionOrtho,
+  IntermissionPreviewView,
+  IntermissionView,
+} from "./intermissionView.js";
 
 const statusEl = document.getElementById("status");
 const titleEl = document.querySelector(".toolbar h1");
@@ -593,6 +618,107 @@ const gbSpriteView = new GbSpriteView({
 
 /** editor/font.json existed but would not parse: do not overwrite it. */
 let fontFileBlocked = false;
+/** editor/intermission.json existed but would not parse: do not overwrite it. */
+let intermissionFileBlocked = false;
+let imKey = "layout";
+
+const intermissionView = new IntermissionView(document.getElementById("view-canvas"), {
+  stage: document.getElementById("map-stage"),
+  getIntermission: () => {
+    if (!doc.intermission) doc.intermission = normalizeIntermission(null);
+    return doc.intermission;
+  },
+  getDoc: () => doc,
+  beginUndo,
+  endUndo,
+  onChange: () => {
+    markDirty();
+    renderIntermissionList();
+    renderInspector();
+    drawIntermissionViews();
+  },
+  onSelect: () => {
+    renderInspector();
+    drawIntermissionViews();
+  },
+  onStageResize: () => resizeIntermissionOrthos(),
+  onStatus: (msg, isError) => setStatus(msg, isError),
+  onViewChanged: () => {
+    for (const o of imOrthos) o.draw();
+    markUi();
+  },
+});
+
+function makeImOrtho(canvasId, view) {
+  return new IntermissionOrtho(document.getElementById(canvasId), {
+    view,
+    mainView: intermissionView,
+    getIntermission: () => {
+      if (!doc.intermission) doc.intermission = normalizeIntermission(null);
+      return doc.intermission;
+    },
+    beginUndo,
+    endUndo,
+    onChange: () => {
+      markDirty();
+      renderIntermissionList();
+      renderInspector();
+      drawIntermissionViews();
+    },
+    onSelect: () => {
+      renderInspector();
+      drawIntermissionViews();
+    },
+    onViewChanged: () => {
+      drawIntermissionViews();
+      markUi();
+    },
+    onStatus: (msg, isError) => setStatus(msg, isError),
+  });
+}
+
+const imOrthoTop = makeImOrtho("im-ortho-top-canvas", "top");
+const imOrthoFront = makeImOrtho("im-ortho-front-canvas", "front");
+const imOrthoLeft = makeImOrtho("im-ortho-left-canvas", "left");
+const imOrthos = [imOrthoTop, imOrthoFront, imOrthoLeft];
+
+function resizeIntermissionOrthos() {
+  for (const o of imOrthos) o.resize();
+}
+
+function drawIntermissionViews() {
+  intermissionView.draw();
+  for (const o of imOrthos) o.draw();
+  imPreviewView.draw();
+}
+
+function syncIntermissionQuad() {
+  const quad = editorMode === "intermission" && !intermissionView.isLayout();
+  const mapStage = document.getElementById("map-stage");
+  mapStage?.classList.toggle("im-quad-stage", quad);
+  for (const id of ["im-ortho-top", "im-ortho-front", "im-ortho-left"]) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = !quad;
+  }
+  for (const o of imOrthos) o.enabled = quad;
+}
+
+const imPreviewView = new IntermissionPreviewView(document.getElementById("im-preview-canvas"), {
+  getIntermission: () => {
+    if (!doc.intermission) doc.intermission = normalizeIntermission(null);
+    return doc.intermission;
+  },
+  getHighlightKey: () =>
+    intermissionView.isLayout() ? intermissionView.layoutSelected : intermissionView.activeKey,
+  beginUndo,
+  endUndo,
+  onChange: () => {
+    markDirty();
+    intermissionView.draw();
+    imPreviewView.draw();
+    renderInspector();
+  },
+});
 
 const fontView = new FontView({
   left: document.getElementById("font-left"),
@@ -813,6 +939,19 @@ function collectEditorState() {
       dist: iorb.dist,
       target: { x: iorb.target.x, y: iorb.target.y, z: iorb.target.z },
     },
+    intermissionKey: imKey,
+    intermissionModelOrbit: {
+      yaw: intermissionView.modelOrbit.yaw,
+      pitch: intermissionView.modelOrbit.pitch,
+      dist: intermissionView.modelOrbit.dist,
+      target: { ...intermissionView.modelOrbit.target },
+    },
+    intermissionLayoutOrbit: {
+      yaw: intermissionView.layoutOrbit.yaw,
+      pitch: intermissionView.layoutOrbit.pitch,
+      dist: intermissionView.layoutOrbit.dist,
+      target: { ...intermissionView.layoutOrbit.target },
+    },
   });
 }
 
@@ -868,6 +1007,20 @@ function applyEditorState(ed) {
     iorb.target.x = ed.itemOrbit.target.x;
     iorb.target.y = ed.itemOrbit.target.y;
     iorb.target.z = ed.itemOrbit.target.z;
+    imKey = ed.intermissionKey || "layout";
+    intermissionView.setActiveKey(imKey);
+    Object.assign(intermissionView.modelOrbit, {
+      yaw: ed.intermissionModelOrbit.yaw,
+      pitch: ed.intermissionModelOrbit.pitch,
+      dist: ed.intermissionModelOrbit.dist,
+      target: { ...ed.intermissionModelOrbit.target },
+    });
+    Object.assign(intermissionView.layoutOrbit, {
+      yaw: ed.intermissionLayoutOrbit.yaw,
+      pitch: ed.intermissionLayoutOrbit.pitch,
+      dist: ed.intermissionLayoutOrbit.dist,
+      target: { ...ed.intermissionLayoutOrbit.target },
+    });
     fontView.setState({ slots: ed.fontSlots, active: ed.fontActive });
     setNeighbourDraw(ed.neighbourDraw, false);
     setRoomsOnlyDraw(ed.roomsOnlyDraw, false);
@@ -898,6 +1051,7 @@ async function saveNow(okMsg = "Saved") {
     const mapRecords = mapFileRecords(doc);
     await writeMapFiles(mapRecords);
     if (!fontFileBlocked) await writeFontFile(fontToJson(doc.font));
+    if (!intermissionFileBlocked) await writeIntermissionFile(imToJson(doc.intermission));
     markClean();
     persistMdlRigBackup();
     if (mapRecords.namesFilled) refreshAll();
@@ -922,6 +1076,7 @@ function snapshot() {
     gbSprites: doc.gbSprites,
     gbWeapons: doc.gbWeapons,
     font: doc.font,
+    intermission: doc.intermission,
   });
 }
 
@@ -1207,6 +1362,7 @@ function setMode(mode) {
   document.getElementById("btn-mode-gbsprites")?.classList.toggle("active", mode === "gbsprites");
   document.getElementById("btn-mode-gbweapons")?.classList.toggle("active", mode === "gbweapons");
   document.getElementById("btn-mode-font")?.classList.toggle("active", mode === "font");
+  document.getElementById("btn-mode-intermission")?.classList.toggle("active", mode === "intermission");
   document.getElementById("btn-mode-build")?.classList.toggle("active", mode === "build");
   document.querySelector(".layout")?.classList.toggle("layout-build", mode === "build");
   const gbs = mode === "gbsprites" || mode === "gbweapons";
@@ -1242,6 +1398,7 @@ function setMode(mode) {
   }
   stickLeft.enabled = stick;
   stickFront.enabled = stick;
+  syncIntermissionQuad();
   const hintEl = document.getElementById("hint");
   if (hintEl) hintEl.hidden = mode === "build" || gbs || fnt;
   document.getElementById("layout-left").hidden = mode !== "layout";
@@ -1249,6 +1406,8 @@ function setMode(mode) {
   document.getElementById("anim-left").hidden = mode !== "anim";
   const itemsLeft = document.getElementById("items-left");
   if (itemsLeft) itemsLeft.hidden = mode !== "items";
+  const imLeft = document.getElementById("intermission-left");
+  if (imLeft) imLeft.hidden = mode !== "intermission";
   document.getElementById("draw-mode-group").classList.toggle("inactive", mode !== "layout");
   for (const id of ["btn-draw-all", "btn-draw-local", "btn-draw-neighbours", "btn-draw-rooms-only"]) {
     const btn = document.getElementById(id);
@@ -1256,6 +1415,8 @@ function setMode(mode) {
   }
   document.getElementById("overhead-panel").hidden = mode !== "layout";
   document.getElementById("preview-panel").hidden = mode !== "layout";
+  const imPreviewPanel = document.getElementById("im-preview-panel");
+  if (imPreviewPanel) imPreviewPanel.hidden = mode !== "intermission";
   if (mode !== "layout") clearPaletteDrag();
   updateCenterChrome();
   document.getElementById("hint").textContent =
@@ -1263,6 +1424,8 @@ function setMode(mode) {
       ? "Drag palette to place · LMB box/click-select · Ctrl+LMB box-select points · Shift add · WASD/wheel fly · Q/E up · RMB look · Alt+LMB / Alt+MMB orbit · MMB pan · Alt+RMB zoom · F focus · G drop · Ctrl+D dup · gizmo moves selection · Del"
       : mode === "items"
           ? "LMB box-select verts · click vert/line to select · Shift add · gizmo moves · V add vert · L add line · Ctrl+C/V copy/paste · Del · F focus · MMB pan · Alt+LMB / RMB orbit · Alt+RMB zoom"
+          : mode === "intermission"
+            ? imHintText()
           : mode === "font"
             ? "LMB paint · RMB erase · drag a glyph into a grid · arrows shift · H/V flip · I invert · Del clear · 1-4 pick grid · Ctrl+C/V copy/paste glyph"
           : mode === "gbweapons"
@@ -1275,6 +1438,7 @@ function setMode(mode) {
   layoutView.enabled = mode === "layout";
   animView.enabled = mode === "anim";
   itemView.enabled = mode === "items";
+  intermissionView.enabled = mode === "intermission";
   gbSpriteView.enabled = mode === "gbsprites";
   fontView.enabled = fnt;
   if (fnt) fontView.refresh();
@@ -1289,6 +1453,13 @@ function setMode(mode) {
       stickFront.resize();
     });
   } else if (mode === "items") itemView.resize();
+  else if (mode === "intermission") {
+    requestAnimationFrame(() => {
+      intermissionView.resize();
+      resizeIntermissionOrthos();
+      imPreviewView.draw();
+    });
+  }
   if (mode === "build") showBuildView();
   if (mode !== "anim") stopAnimPlay();
   refreshAll();
@@ -1831,6 +2002,10 @@ function updateCenterChrome() {
   titleEl.textContent =
     editorMode === "items"
         ? itemMeshKey
+        : editorMode === "intermission"
+          ? imKey === "layout"
+            ? "Intermission · Layout"
+            : `Intermission · ${imModelLabel(imKey, doc)}`
         : editorMode === "build"
           ? "Build"
           : editorMode === "font"
@@ -2078,6 +2253,70 @@ function renderItemList() {
   renderItemBudget();
   renderMeshKeyList(document.getElementById("item-mesh-list"), ITEM_MESH_KEYS);
   renderMeshKeyList(document.getElementById("door-mesh-list"), DOOR_MESH_KEYS);
+}
+
+function imHintText() {
+  return imKey === "layout"
+    ? "Click model or camera to select · gizmo moves · C set camera from view · drag Camera Preview to aim · F focus · MMB pan · Alt+LMB / RMB orbit · wheel zoom"
+    : "4-view: gizmo/drag verts or box-select · Ctrl-drag gizmo/vert to add connected vert · Ctrl+wheel scale · G select group · V vert · L line · E extrude · Del · F focus";
+}
+
+function selectIntermissionKey(key) {
+  imKey = key;
+  intermissionView.setActiveKey(key);
+  syncIntermissionQuad();
+  if (editorMode === "intermission") {
+    const hintEl = document.getElementById("hint");
+    if (hintEl) hintEl.textContent = imHintText();
+    requestAnimationFrame(() => {
+      intermissionView.resize();
+      resizeIntermissionOrthos();
+      imPreviewView.draw();
+    });
+  }
+  persistEditorSettings();
+  refreshAll();
+}
+
+function renderIntermissionList() {
+  const sceneUl = document.getElementById("im-scene-list");
+  const craterUl = document.getElementById("im-crater-list");
+  const baseUl = document.getElementById("im-base-list");
+  if (!sceneUl || !craterUl || !baseUl) return;
+  if (!doc.intermission) doc.intermission = normalizeIntermission(null);
+
+  const makeRow = (key, label, badge = "") => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = key === imKey ? "active im-list-btn" : "im-list-btn";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "im-list-name";
+    nameSpan.textContent = label;
+    btn.appendChild(nameSpan);
+    if (badge) {
+      const bSpan = document.createElement("span");
+      bSpan.className = "im-list-badge";
+      bSpan.textContent = badge;
+      btn.appendChild(bSpan);
+    }
+    btn.addEventListener("click", () => selectIntermissionKey(key));
+    li.appendChild(btn);
+    return li;
+  };
+
+  sceneUl.innerHTML = "";
+  sceneUl.appendChild(makeRow("layout", "Layout & Camera"));
+
+  craterUl.innerHTML = "";
+  const cSt = imModelStats(doc.intermission.models.craters);
+  craterUl.appendChild(makeRow("craters", "Craters", `${cSt.nv}/${cSt.ne}`));
+
+  baseUl.innerHTML = "";
+  for (const key of IM_BASE_KEYS) {
+    const st = imModelStats(doc.intermission.models[key]);
+    baseUl.appendChild(makeRow(key, imModelLabel(key, doc), `${st.nv}/${st.ne}`));
+  }
 }
 
 function syncSharewareFolderButtons() {
@@ -2806,11 +3045,339 @@ function renderFontInspector(root) {
   root.append(sheet, invertLabel);
 }
 
+function imNumInput(value, step, onCommit) {
+  const inp = document.createElement("input");
+  inp.type = "number";
+  inp.step = String(step);
+  inp.value = String(value);
+  inp.addEventListener("change", () => {
+    const v = Number(inp.value);
+    if (!Number.isFinite(v)) return;
+    onCommit(v);
+  });
+  return inp;
+}
+
+function renderIntermissionInspector(root) {
+  if (!doc.intermission) doc.intermission = normalizeIntermission(null);
+  const im = doc.intermission;
+
+  if (intermissionView.isLayout()) {
+    const h = document.createElement("h2");
+    h.textContent = "Intermission Layout";
+    root.appendChild(h);
+
+    const tot = imTotalStats(im);
+    const sum = document.createElement("p");
+    sum.className = "muted";
+    sum.textContent = `${tot.nonEmpty}/9 models · ${tot.nv} verts · ${tot.ne} lines`;
+    root.appendChild(sum);
+
+    // Quick select dropdown for Camera + all 9 models
+    const selObj = document.createElement("select");
+    const camOpt = document.createElement("option");
+    camOpt.value = "camera";
+    camOpt.textContent = "Camera";
+    selObj.appendChild(camOpt);
+    for (const key of IM_MODEL_KEYS) {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = imModelLabel(key, doc);
+      selObj.appendChild(opt);
+    }
+    selObj.value = intermissionView.layoutSelected || "camera";
+    selObj.addEventListener("change", () => {
+      intermissionView.layoutSelected = selObj.value;
+      intermissionView.draw();
+      imPreviewView.draw();
+      renderInspector();
+    });
+    root.appendChild(field("Selected", selObj));
+
+    // Layout snap
+    const snapSel = document.createElement("select");
+    for (const [val, lbl] of [
+      [0, "Free"],
+      [0.5, "0.5"],
+      [1, "1"],
+      [2, "2"],
+      [4, "4"],
+      [8, "8"],
+    ]) {
+      const o = document.createElement("option");
+      o.value = String(val);
+      o.textContent = lbl;
+      snapSel.appendChild(o);
+    }
+    snapSel.value = String(intermissionView.layoutSnap);
+    snapSel.addEventListener("change", () => {
+      intermissionView.layoutSnap = Number(snapSel.value);
+    });
+    root.appendChild(field("Move snap", snapSel));
+
+    const targetKey = intermissionView.layoutSelected || "camera";
+    if (targetKey === "camera") {
+      const ch = document.createElement("h3");
+      ch.textContent = "Camera (BBC perspective)";
+      root.appendChild(ch);
+      const c = im.layout.camera;
+      const updateCam = (fn) => {
+        pushUndo();
+        fn();
+        markDirty();
+        intermissionView.draw();
+        imPreviewView.draw();
+        renderInspector();
+      };
+      root.appendChild(field("X", imNumInput(c.x, 1, (v) => updateCam(() => (c.x = imClampLayoutPos(v))))));
+      root.appendChild(field("Y", imNumInput(c.y, 1, (v) => updateCam(() => (c.y = imClampLayoutPos(v))))));
+      root.appendChild(field("Z", imNumInput(c.z, 1, (v) => updateCam(() => (c.z = imClampLayoutPos(v))))));
+      const yawDeg = Math.round(((c.yaw * 180) / Math.PI) * 10) / 10;
+      const pitchDeg = Math.round(((c.pitch * 180) / Math.PI) * 10) / 10;
+      root.appendChild(
+        field(
+          "Yaw (°)",
+          imNumInput(yawDeg, 1, (v) => updateCam(() => (c.yaw = Math.round(((v * Math.PI) / 180) * 1000) / 1000)))
+        )
+      );
+      root.appendChild(
+        field(
+          "Pitch (°)",
+          imNumInput(pitchDeg, 1, (v) =>
+            updateCam(() => (c.pitch = Math.round(imClampPitch((v * Math.PI) / 180) * 1000) / 1000))
+          )
+        )
+      );
+      root.appendChild(field("FOV (°)", imNumInput(c.fov, 1, (v) => updateCam(() => (c.fov = imClampFov(v))))));
+
+      const camBtns = document.createElement("div");
+      camBtns.className = "btn-row";
+      const fromView = document.createElement("button");
+      fromView.type = "button";
+      fromView.textContent = "Set from View (C)";
+      fromView.title = "C — copy current 3D viewport camera position and orientation";
+      fromView.addEventListener("click", () => intermissionView.setCameraFromViewport());
+      const lookOrig = document.createElement("button");
+      lookOrig.type = "button";
+      lookOrig.textContent = "Look at Origin";
+      lookOrig.addEventListener("click", () => intermissionView.lookCameraAt({ x: 0, y: 0, z: 0 }));
+      camBtns.append(fromView, lookOrig);
+      root.appendChild(camBtns);
+    } else if (IM_MODEL_KEYS.includes(targetKey)) {
+      const pl = im.layout.placements[targetKey];
+      const st = imModelStats(im.models[targetKey]);
+      const mh = document.createElement("h3");
+      mh.textContent = imModelLabel(targetKey, doc);
+      root.appendChild(mh);
+      const mp = document.createElement("p");
+      mp.className = "muted";
+      mp.textContent = `${st.nv}/${IM_MAX_VERTS} verts · ${st.ne}/${IM_MAX_LINES} lines`;
+      root.appendChild(mp);
+
+      const updatePl = (fn) => {
+        pushUndo();
+        fn();
+        markDirty();
+        intermissionView.draw();
+        imPreviewView.draw();
+        renderInspector();
+      };
+      root.appendChild(field("X", imNumInput(pl.x, 1, (v) => updatePl(() => (pl.x = imClampLayoutPos(v))))));
+      root.appendChild(field("Y", imNumInput(pl.y, 1, (v) => updatePl(() => (pl.y = imClampLayoutPos(v))))));
+      root.appendChild(field("Z", imNumInput(pl.z, 1, (v) => updatePl(() => (pl.z = imClampLayoutPos(v))))));
+      root.appendChild(
+        field("Rot Y (°)", imNumInput(pl.rotY, 5, (v) => updatePl(() => (pl.rotY = imClampRotDeg(v)))))
+      );
+      root.appendChild(
+        field("Scale", imNumInput(pl.scale, 0.1, (v) => updatePl(() => (pl.scale = imClampScale(v)))))
+      );
+
+      const row = document.createElement("div");
+      row.className = "btn-row";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.textContent = "Edit Model →";
+      editBtn.addEventListener("click", () => selectIntermissionKey(targetKey));
+      const lookBtn = document.createElement("button");
+      lookBtn.type = "button";
+      lookBtn.textContent = "Aim Cam Here";
+      lookBtn.addEventListener("click", () => intermissionView.lookCameraAt(pl));
+      row.append(editBtn, lookBtn);
+      root.appendChild(row);
+    }
+
+    const fileNote = document.createElement("p");
+    fileNote.className = intermissionFileBlocked ? "error" : "muted";
+    fileNote.textContent = intermissionFileBlocked
+      ? "editor/intermission.json failed to parse: saving disabled until reload"
+      : "Autosaves to editor/intermission.json";
+    root.appendChild(fileNote);
+    return;
+  }
+
+  // Model editing mode
+  const mesh = im.models[imKey] || { verts: [], lines: [] };
+  const stats = imModelStats(mesh);
+  const h = document.createElement("h2");
+  h.textContent = imModelLabel(imKey, doc);
+  root.appendChild(h);
+
+  const p = document.createElement("p");
+  p.className = stats.over ? "error" : "muted";
+  p.textContent = `${stats.nv} / ${IM_MAX_VERTS} verts · ${stats.ne} / ${IM_MAX_LINES} lines`;
+  root.appendChild(p);
+
+  const sel = intermissionView.selection();
+  const row1 = document.createElement("div");
+  row1.className = "btn-row";
+  const mkBtn = (label, title, onClick, disabled = false, cls = "") => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    if (title) b.title = title;
+    if (cls) b.className = cls;
+    b.disabled = disabled;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  row1.append(
+    mkBtn("Add Vert", "V — add vertex at origin", () => intermissionView.addVertAtOrigin()),
+    mkBtn(
+      "Add Line",
+      "L — connect selected vertices in order",
+      () => intermissionView.addLineFromSelection(),
+      sel.verts.length < 2
+    ),
+    mkBtn(
+      "Extrude",
+      "E — duplicate selected vertices and connect edges",
+      () => intermissionView.extrudeSelection(),
+      !sel.verts.length
+    ),
+    mkBtn(
+      "Subdivide",
+      "Split selected line(s) at midpoint",
+      () => intermissionView.subdivideSelection(),
+      !sel.lines.length
+    ),
+    mkBtn(
+      "Group",
+      "G — select all vertices connected to the selection",
+      () => intermissionView.selectConnectedGroup(),
+      !sel.verts.length && !sel.lines.length
+    )
+  );
+  root.appendChild(row1);
+
+  const row2 = document.createElement("div");
+  row2.className = "btn-row";
+  row2.append(
+    mkBtn(
+      "Copy",
+      "Ctrl+C",
+      () => intermissionView.copySelection(),
+      !sel.verts.length && !sel.lines.length
+    ),
+    mkBtn(
+      "Paste",
+      "Ctrl+V",
+      () => intermissionView.pasteSelection(),
+      !intermissionView.hasClipboard()
+    ),
+    mkBtn(
+      "Mirror X",
+      "Duplicate selection mirrored across X=0",
+      () => intermissionView.mirrorSelection("x"),
+      !sel.verts.length && !sel.lines.length
+    ),
+    mkBtn(
+      "Mirror Z",
+      "Duplicate selection mirrored across Z=0",
+      () => intermissionView.mirrorSelection("z"),
+      !sel.verts.length && !sel.lines.length
+    ),
+    mkBtn(
+      "Delete",
+      "Del / Backspace",
+      () => intermissionView.deleteSelection(),
+      !sel.verts.length && !sel.lines.length,
+      "danger"
+    )
+  );
+  root.appendChild(row2);
+
+  // Quick shapes
+  const primRow = document.createElement("div");
+  primRow.className = "btn-row";
+  primRow.append(
+    mkBtn("+ Ring 8", "Add 8-sided ring (radius 16)", () => intermissionView.addRing(8, 16, 0)),
+    mkBtn("+ Ring 12", "Add 12-sided ring (radius 24)", () => intermissionView.addRing(12, 24, 0)),
+    mkBtn("+ Box", "Add 16×10×16 wireframe box", () => intermissionView.addBox(16, 10, 16))
+  );
+  root.appendChild(primRow);
+
+  // Grid snap
+  const snapSel = document.createElement("select");
+  for (const [val, lbl] of [
+    [0, "Free"],
+    [0.5, "0.5"],
+    [1, "1"],
+    [2, "2"],
+    [4, "4"],
+  ]) {
+    const o = document.createElement("option");
+    o.value = String(val);
+    o.textContent = lbl;
+    snapSel.appendChild(o);
+  }
+  snapSel.value = String(intermissionView.snap);
+  snapSel.addEventListener("change", () => {
+    intermissionView.snap = Number(snapSel.value);
+  });
+  root.appendChild(field("Grid snap", snapSel));
+
+  // Precision vertex coordinates when 1 vertex is selected
+  if (sel.verts.length === 1 && mesh.verts[sel.verts[0]]) {
+    const vi = sel.verts[0];
+    const v = mesh.verts[vi];
+    const vh = document.createElement("h3");
+    vh.textContent = `Vertex #${vi}`;
+    root.appendChild(vh);
+    const updateV = (axis, val) => {
+      pushUndo();
+      v[axis] = imClampCoord(val);
+      markDirty();
+      drawIntermissionViews();
+      renderInspector();
+    };
+    const step = intermissionView.snap > 0 ? intermissionView.snap : 0.5;
+    root.appendChild(field("X", imNumInput(v.x, step, (val) => updateV("x", val))));
+    root.appendChild(field("Y", imNumInput(v.y, step, (val) => updateV("y", val))));
+    root.appendChild(field("Z", imNumInput(v.z, step, (val) => updateV("z", val))));
+  }
+
+  const backRow = document.createElement("div");
+  backRow.className = "btn-row";
+  backRow.append(mkBtn("← Back to Layout", "Position models & camera", () => selectIntermissionKey("layout")));
+  root.appendChild(backRow);
+
+  const fileNote = document.createElement("p");
+  fileNote.className = intermissionFileBlocked ? "error" : "muted";
+  fileNote.textContent = intermissionFileBlocked
+    ? "editor/intermission.json failed to parse: saving disabled until reload"
+    : "Coords −127…127 · Autosaves to editor/intermission.json";
+  root.appendChild(fileNote);
+}
+
 function renderInspector() {
   const root = document.getElementById("right-editors");
   root.innerHTML = "";
   if (editorMode === "font") {
     renderFontInspector(root);
+    return;
+  }
+  if (editorMode === "intermission") {
+    renderIntermissionInspector(root);
     return;
   }
   if (editorMode === "items") {
@@ -3973,6 +4540,7 @@ function refreshPanels() {
   renderObjectList();
   renderEnemyList();
   renderItemList();
+  renderIntermissionList();
   renderInspector();
   syncSharewareFolderButtons();
   if (editorMode !== "build") overheadView.draw();
@@ -3980,6 +4548,9 @@ function refreshPanels() {
   if (editorMode === "layout") layoutView.draw();
   if (editorMode === "anim") animView.draw();
   if (editorMode === "items") itemView.draw();
+  if (editorMode === "intermission") {
+    drawIntermissionViews();
+  }
   if (editorMode === "gbsprites") gbSpriteView.refresh();
   if (editorMode === "font") fontView.refresh();
 }
@@ -3989,7 +4560,9 @@ function refreshAll() {
   refreshPanels();
   if (editorMode === "layout") layoutView.draw();
   else if (editorMode === "items") itemView.draw();
-  else if (editorMode === "gbsprites") gbSpriteView.refresh();
+  else if (editorMode === "intermission") {
+    drawIntermissionViews();
+  } else if (editorMode === "gbsprites") gbSpriteView.refresh();
   else if (editorMode === "gbweapons") gbWeaponView.refresh();
   else if (editorMode === "font") fontView.refresh();
   else if (editorMode !== "build") animView.draw();
@@ -4006,6 +4579,9 @@ document.getElementById("btn-mode-gbsprites")?.addEventListener("click", () => {
 });
 document.getElementById("btn-mode-font")?.addEventListener("click", () => {
   setMode("font");
+});
+document.getElementById("btn-mode-intermission")?.addEventListener("click", () => {
+  setMode("intermission");
 });
 document.getElementById("btn-mode-gbweapons")?.addEventListener("click", () => {
   setMode("gbweapons");
@@ -4070,6 +4646,17 @@ async function applyLoadedDoc(loaded) {
       fontNote = `editor/font.json is not valid JSON (${err.message || err}); font saving is disabled until reload`;
     }
   }
+  const imText = await readIntermissionFile();
+  intermissionFileBlocked = false;
+  let imNote = "";
+  if (imText != null) {
+    try {
+      loaded = { ...loaded, intermission: imFromJson(imText) };
+    } catch (err) {
+      intermissionFileBlocked = true;
+      imNote = `editor/intermission.json is not valid JSON (${err.message || err}); intermission saving is disabled until reload`;
+    }
+  }
   doc = normalizeDocument(loaded);
   deriveAllEnemyFrames();
   persistMdlRigBackup();
@@ -4083,7 +4670,11 @@ async function applyLoadedDoc(loaded) {
   await loadProjectSprites();
   buildPalette();
   refreshAll();
-  setStatus(fontNote ? `Loaded ${docFileName()} · ${fontNote}` : `Loaded ${docFileName()}`, fontFileBlocked);
+  const notes = [fontNote, imNote].filter(Boolean).join(" · ");
+  setStatus(
+    notes ? `Loaded ${docFileName()} · ${notes}` : `Loaded ${docFileName()}`,
+    fontFileBlocked || intermissionFileBlocked
+  );
 }
 
 function showFileAccessGate(storedDir) {
@@ -4205,6 +4796,19 @@ window.addEventListener("keydown", (e) => {
     itemView.pasteSelection();
     return;
   }
+  if (editorMode === "intermission" && !intermissionView.isLayout() && (e.ctrlKey || e.metaKey)) {
+    const k = e.key.toLowerCase();
+    if (k === "c") {
+      e.preventDefault();
+      intermissionView.copySelection();
+      return;
+    }
+    if (k === "v") {
+      e.preventDefault();
+      intermissionView.pasteSelection();
+      return;
+    }
+  }
   if (editorMode === "anim" && enemyHasSprites(activeEnemy()) && (e.ctrlKey || e.metaKey)) {
     const k = e.key.toLowerCase();
     if (k === "c") {
@@ -4228,6 +4832,11 @@ window.addEventListener("keydown", (e) => {
       itemView.deleteSelection();
       return;
     }
+    if (editorMode === "intermission" && !intermissionView.isLayout()) {
+      e.preventDefault();
+      intermissionView.deleteSelection();
+      return;
+    }
     if (editorMode === "anim" && activeEnemy()?.customSkeleton && !pendingBind) {
       e.preventDefault();
       deleteCustomSelection(activeEnemy());
@@ -4244,6 +4853,36 @@ window.addEventListener("keydown", (e) => {
     if (k === "l") {
       e.preventDefault();
       itemView.addLineFromSelection();
+      return;
+    }
+  }
+  if (editorMode === "intermission" && intermissionView.isLayout() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      intermissionView.setCameraFromViewport();
+      return;
+    }
+  }
+  if (editorMode === "intermission" && !intermissionView.isLayout() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === "v") {
+      e.preventDefault();
+      intermissionView.addVertAtOrigin();
+      return;
+    }
+    if (k === "l") {
+      e.preventDefault();
+      intermissionView.addLineFromSelection();
+      return;
+    }
+    if (k === "e") {
+      e.preventDefault();
+      intermissionView.extrudeSelection();
+      return;
+    }
+    if (k === "g") {
+      e.preventDefault();
+      intermissionView.selectConnectedGroup();
       return;
     }
   }
@@ -4272,6 +4911,15 @@ window.addEventListener("keydown", (e) => {
       e.preventDefault();
       itemView.focusObject();
       setStatus("Focused object");
+      return;
+    }
+    if (editorMode === "intermission") {
+      e.preventDefault();
+      intermissionView.focusObject();
+      if (!intermissionView.isLayout()) {
+        for (const o of imOrthos) o.focusObject();
+      }
+      setStatus("Focused selection");
       return;
     }
   }
