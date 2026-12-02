@@ -158,6 +158,9 @@ init_hud
 
 
 }
+!if PLATFORM = PLAT_BBC {
+	jsr face_init
+}
 	jmp hud_keys
 
 ; X = column, A = char. init_ptr = row base. Saves Y. Not abs,x (map sentinel).

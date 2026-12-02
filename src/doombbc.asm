@@ -124,6 +124,8 @@ mod_cheats
 !source "cheats.asm"
 mod_loader
 !source "loader.asm"
+mod_face
+!source "bbc/bbcface.asm"
 seg_swr_end
 }
 !if seg_swr_end > $C000 {

@@ -109,5 +109,8 @@ main
 	ldy #PROF_UPDATE
 	jsr prof_add_bucket
 }
+!if PLATFORM = PLAT_BBC {
+	jsr face_tick
+}
 	jsr hud_print
 	jmp main

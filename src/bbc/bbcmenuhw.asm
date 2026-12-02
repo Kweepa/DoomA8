@@ -106,9 +106,22 @@ bm_leaf_copy16				; BM_STAGE -> 16 bytes at (bm_dl)
 	sei
 	lda BM_ACC_DRAW
 	sta ACCCON
-	ldy #15
--	lda BM_STAGE,y
+	!for i, 0, 15 {
+	ldy #i
+	lda BM_STAGE+i
 	sta (bm_dl),y
+	}
+	lda BM_ACC_PLAY
+	sta ACCCON
+	plp
+	rts
+bm_leaf_set16				; A -> 16 bytes at (bm_dl)
+	php
+	sei
+	ldy BM_ACC_DRAW
+	sty ACCCON
+	ldy #15
+-	sta (bm_dl),y
 	dey
 	bpl -
 	lda BM_ACC_PLAY
@@ -135,6 +148,7 @@ bm_leaf_fill				; X pages of zero at (bm_dl)
 }
 bm_leaf_end
 BM_LEAF_LEN	= bm_leaf_end - bm_leaf_src
+BM_LEAF_TOP = $0E00		; LOCODE: the menu loads here
 
 ; --- video bring-up ------------------------------------------------------------
 a8_init_vic
@@ -164,11 +178,12 @@ a8_init_vic
 	sta bm_acc0
 .saved
 	sei
-	ldx #BM_LEAF_LEN-1
--	lda bm_leaf_src,x
-	sta BM_LEAF,x
+	ldx #BM_LEAF_LEN		; up to 256 bytes (not bpl: the leaf is over 128)
+-	lda bm_leaf_src-1,x
+	sta BM_LEAF-1,x
 	dex
-	bpl -
+	bne -
+!if BM_LEAF_LEN > 256 | BM_LEAF_TOP < BM_LEAF + BM_LEAF_LEN { !error "BM_LEAF too long" }
 	lda bm_acc0
 	and #$ff-ACC_X-ACC_D
 	ora #ACC_D
@@ -290,19 +305,6 @@ bm_clear_text_rows
 	inc bm_dh
 	dex
 	bne -
-	lda #<BM_LAST
-	sta bm_dl
-	lda #>BM_LAST
-	sta bm_dh
-	ldx #3
-	lda #$ff
-	ldy #0
--	sta (bm_dl),y			; force every text cell to redraw
-	iny
-	bne -
-	inc bm_dh
-	dex
-	bne -
 	ldx #A8_TEXT0
 .cr
 	stx pr_row
@@ -311,6 +313,28 @@ bm_clear_text_rows
 	inx
 	cpx #A8_ROWS
 	bcc .cr
+	; The fill left every text cell as zero bytes, which is a drawn space on paper 0: those rows
+	; start "seen" as spaces (nothing to draw until text lands); other papers redraw every cell.
+	lda #A8_TEXT0
+	sta bm_clr
+.cl
+	lda bm_clr
+	jsr bm_scr_row2			; X = text row, marks it dirty
+	lda bm_dh
+	clc
+	adc #>(BM_LAST-BM_SCR)
+	sta bm_dh
+	lda bm_row_pap+A8_TEXT0,x
+	beq +
+	lda #$ff
++	ldy #39
+-	sta (bm_dl),y
+	dey
+	bpl -
+	inc bm_clr
+	lda bm_clr
+	cmp #A8_ROWS
+	bcc .cl
 	rts
 
 ; A = (ink<<4)|paper (a8_c64pal indices), pr_row = row. Keeps X, Y. Redraws the row if its colours change.
@@ -358,6 +382,7 @@ a8_note_col
 bm_sx	!byte 0
 bm_sy	!byte 0
 bm_np	!byte 0
+bm_clr	!byte 0
 
 ; A = row (>= A8_TEXT0): mark its cells unseen so the flush redraws them.
 bm_invalidate_row
@@ -412,27 +437,23 @@ a8_text_putc
 	rts
 bm_gb	!byte 0
 
-; bm_dl/dh = BM_SCR + (A - A8_TEXT0) * 40
+; bm_dl/dh = BM_SCR + (A - A8_TEXT0) * 40, X = A - A8_TEXT0. Every BM_SCR / BM_LAST writer comes
+; through here, so this is where the row is marked for the flush.
 bm_scr_row2
 	sec
 	sbc #A8_TEXT0
 	tax
-	lda #<BM_SCR
+	lda #1
+	sta bm_rdirty,x
+	lda bm_scrlo,x
 	sta bm_dl
-	lda #>BM_SCR
+	lda bm_scrhi,x
 	sta bm_dh
-	cpx #0
-	beq .r0
--	clc
-	lda bm_dl
-	adc #40
-	sta bm_dl
-	bcc +
-	inc bm_dh
-+	dex
-	bne -
-.r0
 	rts
+BM_TROWS	= A8_ROWS - A8_TEXT0
+bm_rdirty	!fill BM_TROWS, 1
+bm_scrlo	!for r, 0, BM_TROWS-1 { !byte <(BM_SCR + r*40) }
+bm_scrhi	!for r, 0, BM_TROWS-1 { !byte >(BM_SCR + r*40) }
 
 a8_pix_len
 	lda #0
@@ -530,122 +551,120 @@ a8_blit_title
 
 ; --- text flush ------------------------------------------------------------------------
 ; Redraw changed cells of the text matrix into the screen: each glyph line becomes two bytes of
-; MODE 1 pixels (4 px each) through a 16-entry nibble table made from the row's ink / paper.
+; MODE 1 pixels (4 px each) through the row's 16-entry nibble table in bm_ntabs. Only rows marked
+; in bm_rdirty (by bm_scr_row2) are compared, so an idle frame costs a few hundred cycles.
 bm_flush
-	lda #<BM_SCR
-	sta bm_sl
-	lda #>BM_SCR
-	sta bm_sh
-	lda #<BM_LAST
-	sta bm_dl
-	lda #>BM_LAST
-	sta bm_dh
-	lda #0
-	sta bm_fr
+	ldx #0
 .fr
-	jsr bm_mk_ntab
-	lda #0
-	sta bm_fc
-.fc
-	ldy bm_fc
-	lda (bm_sl),y
-	cmp (bm_dl),y
-	beq .fnx
-	sta (bm_dl),y
-	jsr bm_glyph
-.fnx
-	inc bm_fc
-	lda bm_fc
-	cmp #40
-	bcc .fc
-	clc
-	lda bm_sl
-	adc #40
-	sta bm_sl
-	bcc +
-	inc bm_sh
-+	clc
-	lda bm_dl
-	adc #40
-	sta bm_dl
-	bcc +
-	inc bm_dh
-+	inc bm_fr
-	lda bm_fr
-	cmp #A8_ROWS-A8_TEXT0
+	lda bm_rdirty,x
+	bne .frow
+.fnr
+	inx
+	cpx #BM_TROWS
 	bcc .fr
 	rts
+.frow
+	lda #0
+	sta bm_rdirty,x
+	stx bm_fr
+	lda bm_scrlo,x
+	sta .fs+1
+	sta .fl1+1
+	sta .fl2+1
+	lda bm_scrhi,x
+	sta .fs+2
+	clc
+	adc #>(BM_LAST-BM_SCR)
+	sta .fl1+2
+	sta .fl2+2
+	; nibble table of the row's (ink, paper): bm_ntabs + (ink*4 + paper) * 16
+	lda bm_row_ink+A8_TEXT0,x
+	asl
+	asl
+	ora bm_row_pap+A8_TEXT0,x
+	asl
+	asl
+	asl
+	asl
+	clc
+	adc #<bm_ntabs
+	sta bm_gnh+1
+	sta bm_gnl+1
+	sta bm_gnb+1
+	lda #>bm_ntabs
+	adc #0
+	sta bm_gnh+2
+	sta bm_gnl+2
+	sta bm_gnb+2
+	lda bm_rowlo+A8_TEXT0,x
+	sta bm_rbl
+	lda bm_rowhi+A8_TEXT0,x
+	sta bm_rbh
+	ldy #39
+.fc
+.fs	lda $ffff,y
+.fl1	cmp $ffff,y
+	beq .fnx
+.fl2	sta $ffff,y
+	jsr bm_glyph
+	ldy bm_fc
+.fnx
+	dey
+	bpl .fc
+	ldx bm_fr
+	jmp .fnr
 bm_fr	!byte 0
 bm_fc	!byte 0
+bm_rbl	!byte 0
+bm_rbh	!byte 0
+bm_gi	!byte 0
 
-; bm_ntab[n] = MODE 1 byte for 4 pixels with bit pattern n (bit 3 = leftmost), row bm_fr.
-bm_mk_ntab
-	lda bm_fr
-	clc
-	adc #A8_TEXT0
-	tax
-	lda bm_row_ink,x
-	asl
-	asl
-	sta bm_ib
-	lda bm_row_pap,x
-	asl
-	asl
-	sta bm_pb
-	ldx #15
-.n
-	stx bm_nn
-	txa
-	asl
-	asl
-	asl
-	asl
-	sta bm_t8
-	lda #0
-	sta bm_nb
-	ldy #0
-.p
-	asl bm_t8
-	bcs .inkpx
-	lda bm_pb
-	bcc .gp
-.inkpx
-	lda bm_ib
-.gp
-	sty bm_ix
-	clc
-	adc bm_ix
-	tax
-	lda bm_pm,x
-	ora bm_nb
-	sta bm_nb
-	iny
-	cpy #4
-	bcc .p
-	ldx bm_nn
-	lda bm_nb
-	sta bm_ntab,x
-	dex
-	bpl .n
-	rts
-bm_ib	!byte 0
-bm_pb	!byte 0
-bm_nn	!byte 0
-bm_t8	!byte 0
-bm_nb	!byte 0
-bm_ix	!byte 0
-bm_ntab	!fill 16, 0
-; bm_pm[v*4+p]: MODE 1 pixel p (0-3) of logical colour v: high bit at 7-p, low bit at 3-p.
-bm_pm	!for v, 0, 3 { !for p, 0, 3 { !byte ((v >> 1) << (7 - p)) | ((v & 1) << (3 - p)) } }
+; bm_ntabs[(ink*4 + paper)*16 + n] = MODE 1 byte for 4 pixels with bit pattern n (bit 3 = leftmost).
+; MODE 1 pixel p (0-3) of logical colour v: high bit at 7-p, low bit at 3-p.
+bm_ntabs
+!for c, 0, 15 {
+	!for n, 0, 15 {
+		!set nt_b = 0
+		!for p, 0, 3 {
+			!set nt_v = (c & 3) + ((n >> (3 - p)) & 1) * ((c >> 2) - (c & 3))
+			!set nt_b = nt_b | ((nt_v >> 1) << (7 - p)) | ((nt_v & 1) << (3 - p))
+		}
+		!byte nt_b
+	}
+}
 
-; A = font index, cell (bm_fr, bm_fc).
+; A = font index, Y = column of row bm_fr (screen row base bm_rbl/h). Keeps nothing; bm_fc = column.
 bm_glyph
+	sty bm_fc
+	sta bm_gi
+	; cell address = row base + col * 16
+	tya
+	lsr
+	lsr
+	lsr
+	lsr
+	tax
+	tya
+	asl
+	asl
+	asl
+	asl
+	clc
+	adc bm_rbl
+	sta bm_dl
+	txa
+	adc bm_rbh
+	sta bm_dh
+	lda bm_gi
+	bne .gnb
+bm_gnb	lda $ffff			; space: 16 bytes of paper
+	jmp bm_leaf_set16
+.gnb
 	cmp #A8_CUR_CH0
 	bcc @font
 	cmp #A8_CUR_CH0 + 9
 	bcs @font
-	sec
-	sbc #A8_CUR_CH0
+	sbc #A8_CUR_CH0 - 1		; C=0 here
 	asl
 	asl
 	asl
@@ -660,12 +679,10 @@ bm_glyph
 	sta BM_STAGE,x
 	dex
 	bpl @cs
-	jmp @addr
+	jmp bm_leaf_copy16
 @font
-	sta bm_g
-	lda #0
-	sta bm_g+1
-	lda bm_g
+	ldx #0
+	stx bm_g+1
 	asl
 	rol bm_g+1
 	asl
@@ -686,60 +703,17 @@ bm_glyph
 	lsr
 	lsr
 	tay
-	lda bm_ntab,y
+bm_gnh	lda $ffff,y
 	sta BM_STAGE,x
 	pla
 	and #15
 	tay
-	lda bm_ntab,y
+bm_gnl	lda $ffff,y
 	sta BM_STAGE+8,x
 	dex
 	bpl .gs
-@addr
-	; cell address = BM_SH + (row + A8_TEXT0) * 640 + col * 16
-	lda bm_fr
-	clc
-	adc #A8_TEXT0
-	tax
-	lda bm_rowlo,x
-	sta bm_dl2
-	lda bm_rowhi,x
-	sta bm_dh2
-	lda #0
-	sta bm_g+1
-	lda bm_fc
-	asl
-	rol bm_g+1
-	asl
-	rol bm_g+1
-	asl
-	rol bm_g+1
-	asl
-	rol bm_g+1			; col * 16 (16-bit)
-	clc
-	adc bm_dl2
-	pha
-	lda bm_g+1
-	adc bm_dh2
-	tax
-	; bm_dl/dh is the flush's BM_LAST pointer: save it around the screen write
-	lda bm_dl
-	sta bm_sv
-	lda bm_dh
-	sta bm_sv+1
-	pla
-	sta bm_dl
-	stx bm_dh
-	jsr bm_leaf_copy16
-	lda bm_sv
-	sta bm_dl
-	lda bm_sv+1
-	sta bm_dh
-	rts
+	jmp bm_leaf_copy16
 bm_g	!word 0
-bm_dl2	!byte 0
-bm_dh2	!byte 0
-bm_sv	!word 0
 bm_rowlo	!for r, 0, A8_ROWS { !byte <(BM_SH + r*640) }
 bm_rowhi	!for r, 0, A8_ROWS { !byte >(BM_SH + r*640) }
 

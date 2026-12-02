@@ -418,6 +418,7 @@ def main() -> int:
     convert_sprites()
     menu_data()
     font_bin()
+    tool("gen_bbc_face.py", str(OUT / "bbc_face.asm"))
     sn_table()
     tool("bbc_genmap.py", str(OUT))
     seed_includes()
@@ -439,6 +440,7 @@ def main() -> int:
     acme("bbc/bbcboot.asm", OUT / "boot.bin", OUT / "boot.lbl")
     tool("bbc_genmusic.py", str(OUT / "music_bbc.asm"))
     tool("gen_bbc_cursor.py", str(OUT / "bbc_cursor.asm"))
+    tool("gen_menu_text.py", "--bbc")
     acme("menu.asm", OUT / "menu.bin", OUT / "menu.lbl")
     ml = labels(OUT / "menu.lbl")
     if ml["end_menu"] > 0x6C00:

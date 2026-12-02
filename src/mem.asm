@@ -124,6 +124,23 @@ HUD_OFF4	= HUD_ROW4 * 40 + HUD_COL
 !if PLATFORM = PLAT_A8 {
 HUD_TITLE_COL	= 17			; (40 - len "DoomA8") / 2
 }
+!if PLATFORM = PLAT_BBC {
+; BBC stat rows 27-29, cols 18-21 (32x24 px, centred) left clear for a face:
+;  27      {000 health [FACE] armour  ]
+;  28      |000        [FACE]        \
+;  29 FFF  }000   100  [FACE]  000    ]
+HUD_AMMO_ICON	= 6
+HUD_AMMO_NUM	= 7
+HUD_HP_LABEL	= 11
+HUD_AR_LABEL	= 23
+HUD_HP_NUM	= 13
+HUD_AR_NUM	= 24
+HUD_KEY_COL_BLU	= 31			; keycard glyphs, one per ammo row
+HUD_KEY_COL_YEL	= 30
+HUD_KEY_COL_RED	= 31
+HUD_FACE_COL	= 18			; face slot: HUD_FACE_W cols x stat rows 2-4
+HUD_FACE_W	= 4
+} else {
 HUD_AMMO_ICON	= 8
 HUD_AMMO_NUM	= 9
 HUD_HP_LABEL	= 13
@@ -133,6 +150,7 @@ HUD_AR_NUM	= 22
 HUD_KEY_COL_BLU	= 30			; keycard glyphs, one per ammo row
 HUD_KEY_COL_YEL	= 29
 HUD_KEY_COL_RED	= 30
+}
 HUD_CH_SP	= $20			; ASCII space / digits / letters in UI charset
 HUD_CH_PLUS	= $2b
 HUD_CH_MINUS	= $2d

@@ -1,0 +1,11 @@
+^Up/Down.....^ Move
+^Left/Right..^ Turn
+^Z/X.........^ Strafe
+^Space/Ret...^ Fire
+^12345.......^ Change weapon
+^Shift-S.....^ Quick save
+^Shift-L.....^ Quick load
+
+Walk into doors to open them.
+Walk over items to pick them up.
+Walk into switches to activate them.

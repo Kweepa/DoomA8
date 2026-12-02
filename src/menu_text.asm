@@ -67,7 +67,7 @@ credits2_text
 	!scr "Doom was created by john carmack,",0
 	!scr "john romero, dave taylor,",0
 	!scr "adrian carmack, kevin cloud,",0
-	!scr "sandy peterson, jay wilbur, and",0
+	!scr "sandy petersen, jay wilbur, and",0
 	!scr "shawn green, with additional support",0
 	!scr "from tom hall, bobby prince, paul",0
 	!scr "radek, gregor punchatz, american",0
@@ -76,7 +76,7 @@ credits2_text
 
 credits3_text
 	!scr "Design and technical direction",0
-	!scr "by steve mcccrea.",0
+	!scr "by steve mccrea.",0
 	!scr "Programming by claude sonnet.",0
 	!scr " ",0
 	!scr "Music by benjamin dibbert,",0
@@ -88,7 +88,7 @@ credits3_text
 	!scr " ",0
 	!scr "Thanks y'all!",0
 	!scr " ",0
-	!scr "DoomA8 v1.00.0, built 2 Dec 2026",0
+	!scr "DoomA8 v1.00.1, built 2 Dec 2026",0
 	!byte 0
 
 credits_lo
