@@ -223,7 +223,11 @@ draw_explosion
 	jsr fx_clip_y
 	bcc .de_n
 	sta y0
+!if PLATFORM = PLAT_BBC {
+	jsr fx_dot_red			; red, rows y and y^1
+} else {
 	jsr plot_pixel
+}
 	inc oc_tmp
 .de_n
 	ldx enemy_idx
@@ -233,6 +237,17 @@ draw_explosion
 	jmp .de_lp
 .de_rts
 	rts
+
+!if PLATFORM = PLAT_BBC {
+; Red dot two rows tall: (x0, y0) then (x0, y0^1). y^1 stays inside the clip
+; (SCREEN_YMAX even). Wrapper lives here: LO has no room for a merged plot_red.
+fx_dot_red
+	jsr plot_red
+	lda y0
+	eor #1
+	sta y0
+	jmp plot_red
+}
 
 ; nlo:nhi signed screen X → A = 0..SCREEN_XMAX-1, C=1 ok / C=0 skip.
 ; nhi=0, nlo=128..191 is the right half of the viewport — not negative.
