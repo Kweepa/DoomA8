@@ -9,10 +9,8 @@
 HUD_INK_MSG	= BBC_WHITE
 HUD_INK_STAT	= BBC_YELLOW
 
-; A8 hue nibble -> viewport paper / ink (Steve, 2026-11-29: paper black/red/blue,
-; red only where no enemies; ink never blue; red is blood).
-hue_paper	!byte BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_RED, BBC_RED, BBC_BLACK, BBC_BLACK, BBC_BLUE
-		!byte BBC_BLUE, BBC_BLUE, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK, BBC_BLACK
+; A8 hue nibble -> viewport ink. Paper is always blue (Steve, 2026-12-02); ink never
+; blue; red is blood.
 hue_ink		!byte BBC_WHITE, BBC_YELLOW, BBC_YELLOW, BBC_YELLOW, BBC_YELLOW, BBC_MAGENTA, BBC_MAGENTA, BBC_CYAN
 		!byte BBC_CYAN, BBC_WHITE, BBC_CYAN, BBC_CYAN, BBC_GREEN, BBC_GREEN, BBC_GREEN, BBC_YELLOW
 
@@ -101,7 +99,7 @@ wait_draw_free
 fill_colour
 	rts
 
-; room_idx -> room_bg (A8 colour byte) -> BBC paper / ink by hue.
+; room_idx -> room_bg (A8 colour byte) -> BBC ink by hue; paper always blue.
 apply_room_palette
 	ldx room_idx
 	+lda_mx room_bg
@@ -111,7 +109,7 @@ apply_room_palette
 	lsr
 	lsr
 	tax
-	lda hue_paper,x
+	lda #BBC_BLUE
 	sta vp_col+1
 	lda hue_ink,x
 	sta vp_col+3
