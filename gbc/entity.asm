@@ -37,7 +37,34 @@ SMulSh8:
     ld c, a
 .tp:
     ld a, c
-    call Mul8u                      ; HL = |t| * |l|
+    ; inline Mul8u: A * B -> HL (B = |l|, A = |t|)
+    ld c, a
+    add b
+    ld l, a
+    ld a, HIGH(SqLo)
+    adc 0
+    ld h, a
+    ld e, [hl]
+    inc h
+    inc h
+    ld d, [hl]
+    ld a, c
+    sub b
+    jr nc, .mp
+    cpl
+    inc a
+.mp:
+    ld l, a
+    ld h, HIGH(SqLo)
+    ld a, e
+    sub [hl]
+    ld e, a
+    inc h
+    inc h
+    ld a, d
+    sbc [hl]
+    ld h, a
+    ld l, e                         ; HL = |t| * |l|
     ldh a, [hSh]
     and a
     jr z, .ns
@@ -229,12 +256,15 @@ DrawEntity::
     ld [wEdgePtr], a
     ld a, [wEntEP + 1]
     ld [wEdgePtr + 1], a
-    xor a
-    ld [wEntI], a
     ld a, [wEntVP]
     ld [wEntCur], a
     ld a, [wEntVP + 1]
     ld [wEntCur + 1], a
+    ld a, [wEntNUX]
+    and a
+    jp nz, DrawEntityShared
+    xor a
+    ld [wEntI], a
 .vert:
     ld a, [wEntCur]
     ld l, a
@@ -370,38 +400,21 @@ DrawEntity::
     call ProjectMul
     ld hl, 64
     add hl, de                      ; sx
-    ld a, [wEntI]
-    add a
-    add 96
-    ld e, a
-    ld d, HIGH(wVerts)              ; VSX @ 96
-    ld a, l
-    ld [de], a
-    inc e
-    ld a, h
-    ld [de], a
+    push hl
     ld a, [wEntY]
     ld e, a
     ld a, [wEntY + 1]
     ld d, a
     call ProjectMul
-    ld hl, 56
-    ld a, l
+    ld a, 56
     sub e
-    ld l, a
-    ld a, h
-    sbc d
-    ld h, a                         ; sy = 56 - py
-    ld a, [wEntI]
-    add a
-    add 128
     ld e, a
-    ld d, HIGH(wVerts)              ; VSY @ 128
-    ld a, l
-    ld [de], a
-    inc e
-    ld a, h
-    ld [de], a
+    ld a, 0
+    sbc d
+    ld d, a                         ; DE = sy = 56 - py
+    pop bc                          ; BC = sx
+    ld a, [wEntI]
+    call StoreVertScreen
     jr .next
 .rear:
     ld a, [wEntI]
@@ -410,6 +423,11 @@ DrawEntity::
     ld d, HIGH(wVerts)
     xor a
     ld [de], a
+    ld a, e
+    add 16
+    ld e, a
+    ld a, $80
+    ld [de], a                      ; VOC = $80 (behind near plane)
 .next:
     ld a, [wEntI]
     inc a
@@ -420,15 +438,153 @@ DrawEntity::
     jp nz, .vert
     jp DrawEdges
 
-; HL = src, DE = dst, B = byte count (0..255). Clobbers A, B.
-EntCopy:
-    ld a, b
-    and a
-    ret z
-.l:
+; Shared-coordinate entity path (items, doors, statics):
+; wEntCur -> ux[wEntNUX], uz[wEntNUZ], cols[wEntNC*2], verts[wEntNV*2].
+DrawEntityShared:
+    ; ux[] with bias (wEntX0, wEntZ0) -> wUniq UXC@0, UXS@16
+    ld a, [wEntX0]
+    ld [wEntAX], a
+    ld a, [wEntX0 + 1]
+    ld [wEntAX + 1], a
+    ld a, [wEntZ0]
+    ld [wEntAZ], a
+    ld a, [wEntZ0 + 1]
+    ld [wEntAZ + 1], a
+    ld a, [wEntNUX]
+    ld b, a
+    ld c, 0
+    call EntRotUniq
+    ; uz[] with bias (0, 0) -> wUniq UZC@32, UZS@48
+    xor a
+    ld [wEntAX], a
+    ld [wEntAX + 1], a
+    ld [wEntAZ], a
+    ld [wEntAZ + 1], a
+    ld a, [wEntNUZ]
+    ld b, a
+    ld c, 32
+    call EntRotUniq
+    ; columns -> wCols (advances wColPtr to verts[])
+    ld a, [wEntCur]
+    ld [wColPtr], a
+    ld a, [wEntCur + 1]
+    ld [wColPtr + 1], a
+    ld a, [wEntNC]
+    ld [wColN], a
+    call ProjCols
+    ; vertices (col, ly) -> wVerts
+    xor a
+    ld [wI], a
+.svert:
+    ld a, [wColPtr]
+    ld l, a
+    ld a, [wColPtr + 1]
+    ld h, a
     ld a, [hl+]
-    ld [de], a
-    inc de
+    ld [wXid], a                    ; column
+    ld a, [hl+]                     ; ly (signed byte)
+    ld e, a
+    ld a, l
+    ld [wColPtr], a
+    ld a, h
+    ld [wColPtr + 1], a
+    ld l, e
+    ld h, 0
+    bit 7, l
+    jr z, .sypos
+    ld h, $FF
+.sypos:
+    ld a, [wEntShift]
+    ld b, a
+    ld a, 8
+    sub b
+    jr z, .syadd
+    ld b, a
+.sysh:
+    add hl, hl
     dec b
+    jr nz, .sysh
+.syadd:
+    ld a, [wEntY0]
+    add l
+    ld e, a
+    ld a, [wEntY0 + 1]
+    adc h
+    ld d, a                         ; DE = Y'
+    call FinishVert
+    ld a, [wI]
+    inc a
+    ld [wI], a
+    ld hl, wEntNV
+    cp [hl]
+    jp nz, .svert
+    jp DrawEdges
+
+; B = count, C = wUniq base offset (0 for ux, 32 for uz), wEntCur -> bytes, wEntAX/AZ = bias.
+EntRotUniq:
+    ld a, b
+    ld [wEntLY], a
+    ld a, c
+    ld [wEntSh], a
+    xor a
+    ld [wEntI], a
+.l:
+    ld a, [wEntCur]
+    ld l, a
+    ld a, [wEntCur + 1]
+    ld h, a
+    ld a, [hl+]
+    ld [wEntLX], a
+    ld a, l
+    ld [wEntCur], a
+    ld a, h
+    ld [wEntCur + 1], a
+    ld a, [wEntCos]
+    ld c, a
+    ld a, [wEntLX]
+    call SMulSh8
+    ld a, [wEntAX]
+    add e
+    ld e, a
+    ld a, [wEntAX + 1]
+    adc d
+    ld d, a
+    ld a, [wEntI]
+    add a
+    ld b, a
+    ld a, [wEntSh]
+    add b
+    ld l, a
+    ld h, HIGH(wUniq)
+    ld [hl], e
+    inc l
+    ld [hl], d
+    ld a, [wEntSin]
+    ld c, a
+    ld a, [wEntLX]
+    call SMulSh8
+    ld a, [wEntAZ]
+    add e
+    ld e, a
+    ld a, [wEntAZ + 1]
+    adc d
+    ld d, a
+    ld a, [wEntI]
+    add a
+    ld b, a
+    ld a, [wEntSh]
+    add 16
+    add b
+    ld l, a
+    ld h, HIGH(wUniq)
+    ld [hl], e
+    inc l
+    ld [hl], d
+    ld a, [wEntI]
+    inc a
+    ld [wEntI], a
+    ld b, a
+    ld a, [wEntLY]
+    cp b
     jr nz, .l
     ret

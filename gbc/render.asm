@@ -102,19 +102,73 @@ RenderScene::
     ROT_UNIQUES wSceneNUZ, wSceneUZ, wCamZ, 32, 48
 
     ; ---- columns -------------------------------------------------------
+    ld a, LOW(wSceneCols)
+    ld [wColPtr], a
+    ld a, HIGH(wSceneCols)
+    ld [wColPtr + 1], a
+    ld a, [wSceneNC]
+    ld [wColN], a
+    call ProjCols
+
+    ; ---- vertices ------------------------------------------------------
     xor a
     ld [wI], a
-.col:
+.vert:
     ld a, [wI]
     add a
     ld c, a
     ld b, 0
-    ld hl, wSceneCols
+    ld hl, wSceneVerts
     add hl, bc
     ld a, [hl+]
-    ld [wXid], a
+    ld [wXid], a                    ; column
     ld a, [hl]
+    ld d, a                         ; y (world)
+    ld e, 0
+    ld a, [wCamY]
+    ld c, a
+    ld a, [wCamY + 1]
+    ld b, a
+    ld a, e
+    sub c
+    ld e, a
+    ld a, d
+    sbc b
+    ld d, a                         ; Y' = y*256 - camY
+    call FinishVert
+    ld a, [wI]
+    inc a
+    ld [wI], a
+    ld hl, wSceneNV
+    cp [hl]
+    jp nz, .vert
+
+    ld a, [wSceneNE]
+    ld [wEdgeN], a
+    ld a, LOW(wSceneEdges)
+    ld [wEdgePtr], a
+    ld a, HIGH(wSceneEdges)
+    ld [wEdgePtr + 1], a
+    jp DrawEdges
+
+; Project wColN columns from [wColPtr] (xid, zid pairs) using wUniq -> wCols.
+; Advances wColPtr past the column list.
+ProjCols::
+    xor a
+    ld [wI], a
+.col:
+    ld a, [wColPtr]
+    ld l, a
+    ld a, [wColPtr + 1]
+    ld h, a
+    ld a, [hl+]
+    ld [wXid], a
+    ld a, [hl+]
     ld [wZid], a
+    ld a, l
+    ld [wColPtr], a
+    ld a, h
+    ld [wColPtr + 1], a
     ; X' = UXC[xid] - UZS[zid]
     ld a, [wXid]
     add a
@@ -191,13 +245,10 @@ RenderScene::
     ld [hl], 1
     call SetRecip                   ; DE = Z'
     ld a, [wI]
-    add a
     add 96
     ld l, a
     ld h, HIGH(wCols)               ; CR @ 96
     ldh a, [hR]
-    ld [hl+], a
-    ldh a, [hR + 1]
     ld [hl], a
     ld a, [wI]
     add 128
@@ -237,35 +288,13 @@ RenderScene::
     ld a, [wI]
     inc a
     ld [wI], a
-    ld hl, wSceneNC
+    ld hl, wColN
     cp [hl]
     jp nz, .col
+    ret
 
-    ; ---- vertices ------------------------------------------------------
-    xor a
-    ld [wI], a
-.vert:
-    ld a, [wI]
-    add a
-    ld c, a
-    ld b, 0
-    ld hl, wSceneVerts
-    add hl, bc
-    ld a, [hl+]
-    ld [wXid], a                    ; column
-    ld a, [hl]
-    ld d, a                         ; y (world)
-    ld e, 0
-    ld a, [wCamY]
-    ld c, a
-    ld a, [wCamY + 1]
-    ld b, a
-    ld a, e
-    sub c
-    ld e, a
-    ld a, d
-    sbc b
-    ld d, a                         ; Y' = y*256 - camY
+; Finish vertex [wI] from column [wXid] and DE = Y' (view-space Y).
+FinishVert::
     ld a, [wI]
     add a
     add 32
@@ -322,17 +351,20 @@ RenderScene::
     ld [hl], c
     ld a, c
     and a
-    jr z, .vertNext
+    jr nz, .vfront
+    ld a, l
+    add 16
+    ld l, a
+    ld [hl], $80                    ; VOC @ 176 = $80 (behind near plane)
+    ret
+.vfront:
     ; front: hR/hS from the column, py = project(Y'), sy = 56 - py, sx = CSX
     ld a, [wXid]
-    add a
     add 96
     ld l, a
     ld h, HIGH(wCols)
-    ld a, [hl+]
-    ldh [hR], a
     ld a, [hl]
-    ldh [hR + 1], a
+    ldh [hR], a
     ld a, [wXid]
     add 128
     ld l, a
@@ -349,23 +381,12 @@ RenderScene::
     ld a, [hl]
     ld d, a                         ; Y'
     call ProjectMul
-    ld hl, 56
-    ld a, l
+    ld a, 56
     sub e
-    ld l, a
-    ld a, h
-    sbc d
-    ld h, a                         ; sy = 56 - py
-    ld a, [wI]
-    add a
-    add 128
     ld e, a
-    ld d, HIGH(wVerts)              ; VSY @ 128
-    ld a, l
-    ld [de], a
-    inc e
-    ld a, h
-    ld [de], a
+    ld a, 0
+    sbc d
+    ld d, a                         ; DE = sy = 56 - py
     ld a, [wXid]
     add a
     add 64
@@ -373,34 +394,12 @@ RenderScene::
     ld h, HIGH(wCols)
     ld a, [hl+]
     ld c, a
-    ld a, [hl]
-    ld b, a                         ; CSX
+    ld b, [hl]                      ; BC = CSX
     ld a, [wI]
-    add a
-    add 96
-    ld l, a
-    ld h, HIGH(wVerts)              ; VSX @ 96
-    ld [hl], c
-    inc l
-    ld [hl], b
-.vertNext:
-    ld a, [wI]
-    inc a
-    ld [wI], a
-    ld hl, wSceneNV
-    cp [hl]
-    jp nz, .vert
-
-    ld a, [wSceneNE]
-    ld [wEdgeN], a
-    ld a, LOW(wSceneEdges)
-    ld [wEdgePtr], a
-    ld a, HIGH(wSceneEdges)
-    ld [wEdgePtr + 1], a
-    ; fall through
+    jp StoreVertScreen
 
 ; Near-clip, screen-clip and plot every edge of wScene (NE / Edges) using the vertex arrays
-; (wVerts: VX VY VZ VSX VSY VF) already filled by RenderScene or DrawEntity.
+; (wVerts: VX VY VZ VSX VSY VF VOC VSX8 VSY8) already filled by RenderScene or DrawEntity.
 DrawEdges::
     xor a
     ld [wI], a
@@ -415,28 +414,49 @@ DrawEdges::
     ld h, a
     add hl, bc
     ld a, [hl+]
-    ld [wVa], a
-    ld a, [hl]
-    ld [wVb], a
-    ld a, [wVa]
-    add 160
-    ld l, a
+    ld e, a                         ; E = va
+    ld c, [hl]                      ; C = vb
     ld h, HIGH(wVerts)
-    ld a, [hl]
-    ld [wFa], a
-    ld a, [wVb]
-    add 160
+    ld a, e
+    add 176
     ld l, a
-    ld h, HIGH(wVerts)
-    ld a, [hl]
-    ld [wFb], a
-    ld b, a
-    ld a, [wFa]
+    ld b, [hl]                      ; B = oc_a
+    ld a, c
+    add 176
+    ld l, a
+    ld d, [hl]                      ; D = oc_b
+    ld a, d
     or b
-    jr z, .edgeNext                 ; both behind
-    ld a, [wVa]
+    jr nz, .slow
+    ; Both vertices on-screen: load byte coords and call DrawLine directly.
+    ld a, e
+    add 192
+    ld l, a
+    ld b, [hl]                      ; B = x0
+    ld a, l
+    add 16
+    ld l, a
+    ld e, [hl]                      ; E = y0 (temp)
+    ld a, c
+    add 192
+    ld l, a
+    ld d, [hl]                      ; D = x1
+    ld a, l
+    add 16
+    ld l, a
+    ld c, e                         ; C = y0
+    ld e, [hl]                      ; E = y1
+    call DrawLine
+    jr .edgeNext
+.slow:
+    ld a, d
+    and b
+    jr nz, .edgeNext                ; same side outside, or both behind ($80 & $80)
+    ld a, e
+    ld [wVa], a
     ld [wMe], a
-    ld a, [wVb]
+    ld a, c
+    ld [wVb], a
     ld [wOth], a
     ld hl, wPts
     call PointFor
@@ -454,6 +474,82 @@ DrawEdges::
     ld hl, wEdgeN
     cp [hl]
     jp nz, .edge
+    ret
+
+; Store projected screen coords for front vertex A: BC = sx (s16), DE = sy (s16).
+; Writes VSX, VSY, VOC (outcode), and VSX8/VSY8 when on-screen. Clobbers A, HL.
+StoreVertScreen::
+    ldh [hT0], a
+    add a
+    add 96
+    ld l, a
+    ld h, HIGH(wVerts)              ; VSX @ 96
+    ld [hl], c
+    inc l
+    ld [hl], b
+    ld a, l
+    add 31                          ; VSY @ 128
+    ld l, a
+    ld [hl], e
+    inc l
+    ld [hl], d
+    ; fast on-screen check: 0 <= sx < 128 and 0 <= sy < 112
+    ld a, b
+    or d
+    jr nz, .off
+    ld a, c
+    cp 128
+    jr nc, .off
+    ld a, e
+    cp 112
+    jr nc, .off
+    ldh a, [hT0]
+    add 176
+    ld l, a
+    ld [hl], 0                      ; VOC = 0
+    add 16
+    ld l, a
+    ld [hl], c                      ; VSX8 = sx
+    add 16
+    ld l, a
+    ld [hl], e                      ; VSY8 = sy
+    ret
+.off:
+    ld l, 0
+    bit 7, b
+    jr z, .xnn
+    ld l, 1
+    jr .xdone
+.xnn:
+    ld a, b
+    and a
+    jr nz, .xright
+    ld a, c
+    cp 128
+    jr c, .xdone
+.xright:
+    ld l, 2
+.xdone:
+    bit 7, d
+    jr z, .ynn
+    set 2, l
+    jr .ydone
+.ynn:
+    ld a, d
+    and a
+    jr nz, .ybot
+    ld a, e
+    cp 112
+    jr c, .ydone
+.ybot:
+    set 3, l
+.ydone:
+    ld a, l
+    ld b, a                         ; B = outcode
+    ldh a, [hT0]
+    add 176
+    ld l, a
+    ld [hl], b                      ; VOC
     ret
 
 ; wMe = vertex, wOth = the other end, HL = dest (x, y 16-bit).

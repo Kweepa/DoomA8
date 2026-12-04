@@ -23,6 +23,10 @@ FOR i, VIEW_COLS
     dw FB + i * FB_STRIDE
 ENDR
 
+SECTION "bitmask", ROM0, ALIGN[3]
+BitMask:
+    db $80, $40, $20, $10, $08, $04, $02, $01
+
 SECTION "line", ROM0
 
 ; B=x0 C=y0 D=x1 E=y1, all within the viewport (0..127, 0..111). Clobbers all.
@@ -38,9 +42,6 @@ DrawLine::
     ld e, a
 .ordered:
     ld a, b
-    and 7
-    ldh [hPhase], a
-    ld a, b
     srl a
     srl a
     srl a
@@ -51,6 +52,13 @@ DrawLine::
     ld a, [hl+]
     ld h, [hl]
     ld l, a                         ; HL = column base
+    ld a, d
+    sub b
+    jr z, VLine                     ; dx == 0: vertical fast path
+    ld d, a                         ; D = dx
+    ld a, b
+    and 7
+    ldh [hPhase], a
     ld a, c
     add a                           ; y * 2
     add l
@@ -64,9 +72,6 @@ DrawLine::
     ldh [hPtrL], a
     ld a, h
     ldh [hPtrH], a
-    ld a, d
-    sub b
-    ld d, a                         ; D = dx
     ld a, e
     sub c                           ; y1 - y0
     jr nc, .down
@@ -115,6 +120,63 @@ DrawLine::
     ld l, a
     ld a, b
     srl a                           ; A = M / 2
+    ret
+
+; Vertical line fast path: B = x, C = y0, E = y1, HL = ColBase[x >> 3].
+VLine:
+    ld a, e
+    sub c
+    jr nc, .down
+    cpl
+    inc a
+    ld c, e                         ; C = min(y0, y1)
+.down:
+    inc a
+    ld d, a                         ; D = pixel count (1..112)
+    ld a, c
+    add a                           ; y * 2
+    add l
+    ld l, a
+    ld a, h
+    adc 0
+    ld h, a
+    ldh a, [hPlane]
+    or l
+    ld l, a                         ; HL = first pixel byte
+    ld a, b
+    and 7
+    add LOW(BitMask)
+    ld e, a
+    ld b, d                         ; B = pixel count
+    ld d, HIGH(BitMask)
+    ld a, [de]
+    ld c, a                         ; C = pixel mask
+    ld a, b
+    srl a
+    srl a                           ; A = count / 4
+    jr z, .tail
+    ld d, a
+.quad:
+    REPT 4
+        ld a, [hl]
+        or c
+        ld [hl+], a
+        inc hl
+    ENDR
+    dec d
+    jr nz, .quad
+.tail:
+    ld a, b
+    and 3
+    ret z
+    ld b, a
+.t:
+    ld a, [hl]
+    or c
+    ld [hl+], a
+    inc hl
+    dec b
+    jr nz, .t
     ret
 
 INCLUDE "line_bodies.inc"

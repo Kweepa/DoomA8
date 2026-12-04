@@ -11,10 +11,25 @@ INCLUDE "en.inc"
 
 SECTION "objects", ROM0
 
-; HL = mesh header (nv, ne, shift, radius, verts, edges) in the mapped bank -> wEnt* mesh vars.
+; HL = shared mesh header (nux, nuz, nc, nv, ne, shift, radius, ux[], uz[], cols[], verts[], edges[])
+; in the mapped bank -> wEnt* mesh vars.
 EntSetMesh::
     ld a, [hl+]
+    ld [wEntNUX], a
+    ld c, a
+    ld a, [hl+]
+    ld [wEntNUZ], a
+    add c
+    ld c, a
+    ld a, [hl+]
+    ld [wEntNC], a
+    add a
+    add c
+    ld c, a
+    ld a, [hl+]
     ld [wEntNV], a
+    add a
+    add c
     ld c, a
     ld a, [hl+]
     ld [wEntNE], a
@@ -26,10 +41,6 @@ EntSetMesh::
     ld [wEntVP], a
     ld a, h
     ld [wEntVP + 1], a
-    ld a, c
-    add a
-    add c
-    ld c, a
     ld b, 0
     add hl, bc
     ld a, l
@@ -41,6 +52,8 @@ EntSetMesh::
 ; C = enemy type, A = frame index (entity bank mapped) -> wEnt* mesh vars.
 EntSetEnemyMesh::
     ld [wTmpFrame], a
+    xor a
+    ld [wEntNUX], a                 ; flat format (enemy)
     ld b, 0
     ld hl, EnemyTab
     add hl, bc

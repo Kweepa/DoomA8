@@ -1307,6 +1307,12 @@ ElevInitB::
     ld [hl+], a
     dec b
     jr nz, .a
+    ld hl, wKbDp                    ; BBC knockback state (24 + 6 bytes)
+    ld b, 30
+.kb:
+    ld [hl+], a
+    dec b
+    jr nz, .kb
     ld a, $FF
     ld [wOnElev], a
     ld [wPrevElev], a

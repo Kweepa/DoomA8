@@ -8,6 +8,7 @@ INCLUDE "hw.inc"
 
 SECTION "bench", ROM0
 
+IF DEF(TEST_EXIT)
 TimerStart::
     xor a
     ldh [rTAC], a
@@ -32,6 +33,7 @@ TimerRead::
     cp b
     jr nz, .retry
     ret
+ENDC
 
 WaitVBlank::
     xor a
@@ -44,6 +46,7 @@ WaitVBlank::
     jr z, .w
     ret
 
+IF DEF(BENCH)
 ; BC -> [hl], [hl+1]; hl += 2
 StoreBC:
     ld a, c
@@ -179,3 +182,4 @@ RunBench::
     ld [hl+], a
     call StoreBC
     ret
+ENDC

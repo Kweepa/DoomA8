@@ -939,7 +939,7 @@ RktSplash:
     call Rnd
     and 31
     add RKT_DMG_BASE
-    call AiDamageEnemy
+    call AiDamageEnemyBlast
 .n:
     ld hl, wObjI
     inc [hl]
@@ -3479,7 +3479,7 @@ ENDC
 .done:
     xor a
     ld [wGunshotWake], a
-    ret
+    jp EnemyPushTick
 
 ; A8 eu_idle.
 EuIdle:
@@ -3571,7 +3571,7 @@ EnemyAnimStep:
     inc [hl]
     ld a, [wEnN]
     cp [hl]
-    jr nz, .lp
+    jp nz, .lp
     ret
 
 .stand:
@@ -3681,6 +3681,7 @@ AiDamageEnemy::
     ld a, [hl]
     cp EN_DYING
     ret nc
+    call KbHit
     ENPTR wEnHp
     ld a, [wDmg]
     ld b, a
@@ -3710,6 +3711,7 @@ AiDamageEnemy::
     ld hl, SndWince
     jp EnCue
 .kill:
+    call KbFace
     ld a, EN_DYING                  ; A8 kill_enemy
     call EnSetStateA
     ENPTR wEnFrame
@@ -3722,6 +3724,217 @@ AiDamageEnemy::
     ld [wKills], a
     ld hl, SndDeath
     jp EnCue
+
+; ---- BBC knockback & kill-facing (src/enemy.asm kb_hit / kb_face / enemy_push_tick) --------
+; 7 push units = 1 cell, 1 cell per 125 ms (max 31 units -> 4 cells over ~500 ms).
+DEF KB_TICK_MS EQU 125
+DEF KB_COST    EQU 7
+
+; A = damage, wObjI = enemy. Shotgun pellet: source is the player, pushes.
+AiDamageEnemyPush:
+    ld b, a
+    ld a, 1
+    jr KbDmg
+
+; A = damage, wObjI = enemy. Blast at wBlast (rocket splash / barrel): pushes.
+AiDamageEnemyBlast:
+    ld b, a
+    ld a, [wBlast]
+    ld [wDmgSX], a
+    ld a, [wBlast + 2]
+    ld [wDmgSZ], a
+    ld a, $81
+KbDmg:
+    ld [wDmgMode], a
+    ld a, b
+    call AiDamageEnemy
+    xor a
+    ld [wDmgMode], a
+    ret
+
+; wObjI = enemy, wDmg = scaled damage. Resolves wDmgSX/SZ and queues push when wDmgMode bit 0 set.
+KbHit:
+    ld a, [wDmgMode]
+    bit 7, a
+    jr nz, .haveSrc
+    ld a, [wCamX + 1]
+    ld [wDmgSX], a
+    ld a, [wCamZ + 1]
+    ld [wDmgSZ], a
+.haveSrc:
+    ld a, [wDmgMode]
+    bit 0, a
+    ret z
+    ENPTR wEnX
+    ld a, [wDmgSX]
+    ld b, a
+    ld a, [hl]
+    sub b
+    ld [wDx + 1], a
+    ld c, a
+    ENPTR wEnZ
+    ld a, [wDmgSZ]
+    ld b, a
+    ld a, [hl]
+    sub b
+    ld [wDz + 1], a
+    or c
+    ret z                           ; on top of source
+    xor a
+    ld [wDx], a
+    ld [wDz], a
+    call AngleTo                    ; yaw away from source
+    add 16
+    and $E0                         ; nearest octant in bits 7..5
+    ld c, a
+    ENPTR wKbDp
+    ld a, [hl]
+    and $1F
+    ld b, a
+    ld a, [wDmg]
+    srl a
+    add b
+    cp 32
+    jr c, .cap
+    ld a, 31
+.cap:
+    or c
+    ld [hl], a
+    ld a, [wKbAny]
+    and a
+    ret nz
+    ld [wKbAcc], a
+    ld [wKbAcc + 1], a
+    inc a
+    ld [wKbAny], a
+    ret
+
+; Killed: rotate wEnRot[wObjI] to face the damage source (wDmgSX / wDmgSZ).
+KbFace:
+    ENPTR wEnX
+    ld a, [wDmgSX]
+    sub [hl]
+    ld [wDx + 1], a
+    ld c, a
+    ENPTR wEnZ
+    ld a, [wDmgSZ]
+    sub [hl]
+    ld [wDz + 1], a
+    or c
+    ret z
+    xor a
+    ld [wDx], a
+    ld [wDz], a
+    call AngleTo
+    ld b, a
+    ENPTR wEnRot
+    ld [hl], b
+    ret
+
+; Advance pending enemy knockbacks by wDtMs (independent of animation and approach steps).
+EnemyPushTick:
+    ld a, [wKbAny]
+    and a
+    ret z
+    ld a, [wDtMs]
+    ld b, a
+    ld a, [wKbAcc]
+    add b
+    ld [wKbAcc], a
+    ld a, [wKbAcc + 1]
+    adc 0
+    ld [wKbAcc + 1], a
+.lp:
+    ld a, [wKbAcc + 1]
+    and a
+    jr nz, .go
+    ld a, [wKbAcc]
+    cp KB_TICK_MS
+    ret c
+.go:
+    ld a, [wKbAcc]
+    sub KB_TICK_MS
+    ld [wKbAcc], a
+    ld a, [wKbAcc + 1]
+    sbc 0
+    ld [wKbAcc + 1], a
+    call EnemyPushPass
+    ld a, [wKbAny]
+    and a
+    jr nz, .lp
+    ld [wKbAcc], a
+    ld [wKbAcc + 1], a
+    ret
+
+; Step every enemy with >= KB_COST pending push units by one cell.
+EnemyPushPass:
+    xor a
+    ld [wKbAny], a
+    ld a, [wEnN]
+    and a
+    ret z
+    xor a
+    ld [wObjI], a
+.lp:
+    ENPTR wKbDp
+    ld a, [hl]
+    and $1F
+    jp z, .next
+    cp KB_COST
+    jr nc, .try
+    ld a, [hl]                      ; remainder under one cell: drop it
+    and $E0
+    ld [hl], a
+    jp .next
+.try:
+    ENPTR wEnState
+    ld a, [hl]
+    cp EN_GONE
+    jr z, .zero
+    ENPTR wEnRoom
+    ld a, [wRoom]
+    cp [hl]
+    jr nz, .next                    ; not in play: keep pending
+    ENPTR wKbDp
+    ld a, [hl]
+    sub KB_COST
+    ld [hl], a
+    rlca
+    rlca
+    rlca
+    and 7                           ; octant 0..7
+    call EnProbeDir
+    jr nc, .zero                    ; blocked: stop pushing
+    ld a, [wColX]
+    ld b, a
+    ENPTR wEnX
+    ld [hl], b
+    ld a, [wColZ]
+    ld b, a
+    ENPTR wEnZ
+    ld [hl], b
+    ld a, [wAiFloorY]
+    ld b, a
+    ENPTR wEnY
+    ld [hl], b
+    ENPTR wKbDp
+    ld a, [hl]
+    and $1F
+    cp KB_COST
+    jr c, .next
+    ld a, 1
+    ld [wKbAny], a
+    jr .next
+.zero:
+    ENPTR wKbDp
+    ld [hl], 0
+.next:
+    ld hl, wObjI
+    inc [hl]
+    ld a, [wEnN]
+    cp [hl]
+    jp nz, .lp
+    ret
 
 ; A8 enemies_block_player: wColX / wColZ proposed. Carry = ok; NC = the player would newly
 ; overlap a live enemy of this room (Chebyshev < block_r + 1, overlapping in Y). A body the player
@@ -3901,7 +4114,7 @@ PlayerShotB::
     ld a, SHOT_DMG_ROLL
     call RollUpto
     add SHOT_DMG_BASE                ; 2..6 per pellet
-    call AiDamageEnemy
+    call AiDamageEnemyPush
 .next:
     ld hl, wScanCnt
     dec [hl]
@@ -4177,11 +4390,30 @@ ScanCand:
     ld a, [wShF]
     or b
     ret z                            ; exactly at the camera
-    ld a, [wScanBestZ]               ; only a strictly nearer whole-cell depth can win
+    ld a, [wScanBestZ]
     ld c, a
+    ld a, [wScanPel]
+    and a
+    jr nz, .zcmp                     ; shotgun pellet: strictly nearer
+    ld a, [wScanId]
+    cp $40
+    jr c, .zcmp                      ; enemy candidate: strictly nearer
+    ld a, [wScanBest]
+    cp $40
+    jr nc, .zcmp                     ; no hit yet ($FF) or another barrel: strictly nearer
+    ; Pistol/chaingun barrel vs enemy: barrel wins unless enemy is > BARREL_PREF_Z nearer.
+    ld a, b
+    sub BARREL_PREF_Z
+    jr c, .zwin                      ; barrel within BARREL_PREF_Z of the camera
+    cp c
+    jr z, .zwin                      ; equal after slack -> barrel wins
+    ret nc                           ; enemy is > BARREL_PREF_Z nearer
+    jr .zwin
+.zcmp:
     ld a, b
     cp c
     ret nc
+.zwin:
     ; clear line from the eye to the target
     ld a, [wCamX + 1]
     ld [wLnA], a

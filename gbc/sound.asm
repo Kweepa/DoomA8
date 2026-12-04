@@ -45,16 +45,24 @@ hNzVFire:: ds 1
 SECTION "sound", ROM0
 
 INCLUDE "sndids.inc"
-INCLUDE "sound.inc"
 
 IF DEF(TEST_EXIT)
 ; Test builds keep ROM0 for the code under test: no sound data or driver, the calls do nothing.
+SndWpn::
+SndPick::
+SndSight::
+SndWince::
+SndDeath::
+SndAtkFrame::
+SndAtkId::
 SndInit::
 SndStopEnemy::
 PlaySound::
 SndTick::
     ret
 ELSE
+
+INCLUDE "sound.inc"
 
 ; HL = &(array + C)
 MACRO CHP

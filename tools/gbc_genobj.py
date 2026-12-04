@@ -184,10 +184,10 @@ def main():
             for (t, ty, x, y, z) in things[r]:
                 out.append("    db %d, %d, %d, %d, %d, 0" % (t, ty, x, y, z))
         for i, m in enumerate(pool.meshes):
+            hdr, body = ge.pack_shared_mesh(m.verts, m.edges, m.shift, m.radius)
             out.append("%s_M%d:" % (pool.label, i))
-            out.append("    db %d, %d, %d, %d" % (len(m.verts), len(m.edges), m.shift, m.radius))
-            out.append(db([c for v in m.verts for c in v]))
-            out.append(db([c for e in m.edges for c in e]))
+            out.append("    db " + ", ".join(str(v) for v in hdr))
+            out.append(db(body))
         keys.append(key)
         li += 1
     out.append('SECTION "obj_index", ROM0')

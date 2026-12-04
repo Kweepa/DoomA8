@@ -784,75 +784,11 @@ ENDC
     ld a, [hl+]
     ld h, [hl]
     ld l, a                         ; HL = item mesh
-    ld a, [hl+]
-    ld [wEntNV], a
-    ld a, [hl+]
-    ld [wEntNE], a
-    ld a, [hl+]
-    ld [wEntShift], a
-    ld a, [hl+]
-    ld [wEntRadius], a
-    ld a, l
-    ld [wEntVP], a
-    ld a, h
-    ld [wEntVP + 1], a              ; verts follow the 4-byte header
-    ld a, [wEntNV]
-    ld c, a
-    add a
-    add c                           ; nv * 3
-    ld c, a
-    ld b, 0
-    add hl, bc
-    ld a, l
-    ld [wEntEP], a
-    ld a, h
-    ld [wEntEP + 1], a
+    call EntSetMesh
     jr .draw
 .enemy:
-    ld b, 0
-    ld hl, EnemyTab
-    add hl, bc
-    add hl, bc
-    ld a, [hl+]
-    ld h, [hl]
-    ld l, a                         ; HL = enemy record
-    ld a, [hl+]
-    ld [wEntNV], a
-    ld a, [hl+]
-    ld [wEntNE], a
-    ld a, [hl+]
-    ld [wEntShift], a
-    ld a, [hl+]
-    ld [wEntRadius], a
-    ld bc, 4 + 10                   ; skip nframes, hp, block_r, weapon_vert + clip table
-    add hl, bc
-    ld a, l
-    ld [wEntEP], a
-    ld a, h
-    ld [wEntEP + 1], a
-    ld a, [wEntNE]
-    add a
-    ld c, a
-    ld b, 0
-    add hl, bc                      ; HL = frame 0
-    ld a, [wEntNV]
-    ld c, a
-    add a
-    add c
-    ld c, a                         ; bytes per frame
     ld a, [wTestKeys]
-.frame:
-    and a
-    jr z, .gotFrame
-    ld b, 0
-    add hl, bc
-    dec a
-    jr .frame
-.gotFrame:
-    ld a, l
-    ld [wEntVP], a
-    ld a, h
-    ld [wEntVP + 1], a
+    call EntSetEnemyMesh
 .draw:
 IF DEF(ENTTIME)
     call DrawEntity

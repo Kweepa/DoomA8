@@ -121,3 +121,32 @@ def entity_pixels(*args):
     for seg in entity_segments(*args):
         gl.ref_line(fb, *seg[1:])
     return fb
+
+
+def pack_shared_mesh(verts, edges, shift, radius):
+    """Pack a mesh into the shared-coordinate binary format:
+    nux, nuz, nc, nv, ne, shift, radius; ux[], uz[], cols(xid,zid)[], verts(col,ly)[], edges(a,b)[]."""
+    ux, ux_i = [], {}
+    uz, uz_i = [], {}
+    cols, col_i = [], {}
+    vrec = []
+    for (x, y, z) in verts:
+        if x not in ux_i:
+            ux_i[x] = len(ux)
+            ux.append(x)
+        if z not in uz_i:
+            uz_i[z] = len(uz)
+            uz.append(z)
+        ck = (ux_i[x], uz_i[z])
+        if ck not in col_i:
+            col_i[ck] = len(cols)
+            cols.append(ck)
+        vrec.append((col_i[ck], y))
+    assert len(ux) <= 8 and len(uz) <= 8 and len(cols) <= 16 and len(verts) <= 16, (
+        len(ux), len(uz), len(cols), len(verts))
+    hdr = [len(ux), len(uz), len(cols), len(verts), len(edges), shift, radius]
+    body = (ux + uz +
+            [v for c in cols for v in c] +
+            [v for p in vrec for v in p] +
+            [v for e in edges for v in e])
+    return hdr, body

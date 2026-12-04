@@ -33,7 +33,7 @@ hT0::        ds 1
 hT1::        ds 1
 hT2::        ds 1
 hT3::        ds 1
-hR::         ds 2                   ; reciprocal for ProjectMul
+hR::         ds 1                   ; 8-bit reciprocal for ProjectMul
 hS::         ds 1                   ; shift for ProjectMul
 hSh::        ds 1                   ; SMulSh8 product shift
 hRnd::        ds 1                   ; LFSR state (never 0)
@@ -49,8 +49,8 @@ wBenchOut::   ds 32
 
 ; Render pages: 16-bit arrays at fixed offsets so index*2 + offset is the low byte.
 ;   wUniq : UXC@0 UXS@16 UZC@32 UZS@48 (8 entries each); magic @240
-;   wCols : CX@0 CZ@32 CSX@64 CR@96 (16 entries each); CS@128 CF@144 (bytes); magic @240
-;   wVerts: VX@0 VY@32 VZ@64 VSX@96 VSY@128 (16 entries); VF@160 (bytes); magic @240
+;   wCols : CX@0 CZ@32 CSX@64 (16 words each); CR@96 CS@128 CF@144 (bytes); magic @240
+;   wVerts: VX@0 VY@32 VZ@64 VSX@96 VSY@128 (16 words); VF@160 VOC@176 VSX8@192 VSY8@208 (bytes); magic @240
 SECTION "wpages", WRAMX, BANK[1], ALIGN[8]
 wUniq::      ds 256
 wCols::      ds 256
@@ -89,6 +89,8 @@ wFb::        ds 1
 wMe::        ds 1
 wOth::       ds 1
 wDst::       ds 2
+wColPtr::    ds 2
+wColN::      ds 1
 wOc0::       ds 1
 wOc1::       ds 1
 wGuard::     ds 1
@@ -237,6 +239,9 @@ wEntOY::      ds 2
 wEntYaw::     ds 1
 wEntVP::      ds 2                  ; local vertex array (signed x,y,z bytes)
 wEntEP::      ds 2                  ; edge array (a,b bytes)
+wEntNUX::     ds 1                  ; 0 = flat enemy mesh, >0 = shared-coord mesh
+wEntNUZ::     ds 1
+wEntNC::      ds 1
 wEntNV::      ds 1
 wEntNE::      ds 1
 wEntShift::   ds 1                  ; S: local units are 2^-S world units
@@ -301,6 +306,12 @@ wEnTimer::    ds 24                  ; A8 en_timer / en_timer_h: attack pause ms
 wEnTimerH::   ds 24
 wEnStepH::    ds 24                  ; A8 en_step_h (low byte: wEnStep)
 wEnPainI::    ds 24                  ; A8 en_pain_i: pain / death variant
+wKbDp::       ds 24                  ; BBC kb_dp: bits 7..5 = push octant, bits 4..0 = push units (0..31)
+wKbAny::      ds 1                   ; BBC kb_any: 1 = pending knockback
+wKbAcc::      ds 2                   ; BBC kb_acc: ms toward KB_TICK_MS
+wDmgMode::    ds 1                   ; BBC dmg_mode: bit 7 = explicit wDmgSX/SZ, bit 0 = push
+wDmgSX::      ds 1                   ; BBC dmg_sx: damage source cell X
+wDmgSZ::      ds 1                   ; BBC dmg_sz: damage source cell Z
 wAnimAcc::    ds 2                   ; A8 anim_acc: ms toward ANIM_MS
 wDoomAnimPh:: ds 1                   ; A8 doom_anim_ph
 wGunshotWake:: ds 1                  ; A8 gunshot_wake: a gun fired this frame

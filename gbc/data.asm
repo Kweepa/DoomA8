@@ -2,7 +2,7 @@
 
 INCLUDE "room_tables.inc"
 
-IF !DEF(VIDEO)                      ; test scene only; VIDEO needs the ROM0 room
+IF DEF(POSETEST)
 SECTION "scene", ROM0
 INCLUDE "scene.inc"
 ENDC
