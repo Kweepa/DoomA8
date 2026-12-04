@@ -39,6 +39,11 @@ controller with no timing).
 - **Pinned to commit `08f8fec`** (`tools/cpc_ref.py` extracts it to `cpc/build/ref`), so work on
   `gbc/` does not reach this build. `CPC_GBC_REF=<commit>` or `worktree` changes that;
   `cpc_patches.py` stops the build if a patched line no longer matches.
+- Two things in the translated logic are rewritten in Z80: the per-frame enemy loops find the
+  next enemy of the player's room with `CPIR` (the `ai.asm` patch), and `Div24x8` is unrolled, with
+  eight steps instead of sixteen for the small quotients the sight tests ask for.
+- Enemy meshes have their own vertex loop in `rentity.asm`: cos, sin, the reciprocals and the shift
+  counts are patched into the code. Pixels are unchanged.
 - The menu screen is split as the BBC's is: mode 0 for the logo, mode 1 below it for the 8 x 8
   Doom font (`editor/font.json`) and the skull, 40 columns wide. The 300 Hz interrupt switches mode and
   pens 1..3 (`platform.asm` `MenuSplit`).
@@ -92,6 +97,13 @@ controller with no timing).
   | + room projection during the flip wait | 22.1 | 29.5 | 104 |
   | + BBC weapons, compiled; HUD blank cells | 22.1 | 29.4 | 94 |
   | + HUD draws only changed cells | 22.1 | 29.5 | 87 |
+
+  **Several enemies** (model; each level's busiest room, 2-3 woken enemies, 40 frames, seven or
+  eight enemy meshes a frame counting the other objects): 181.5 ms before the enemy mesh and AI
+  work, 172.8 ms after, against 133.7 ms for the same views with no enemies. Most of the difference
+  is drawing: an enemy mesh close up is about 29 ms (transform and projection 14, lines 11, edge
+  walk and clip 2.5, interrupt 1.5), 18.6 ms averaged over random on-screen poses (22.2 before). The
+  AI is about 4 ms of it.
 
   Some single views are slower than any of those averages. Of the rest of a frame: view clear 21,
   weapon about 2 (4-6 on a frame that has to copy a new sprite), HUD about 1 while walking (20 when both buffers are

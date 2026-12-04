@@ -252,5 +252,49 @@ MusSilence:
     return t
 
 
-PATCHES = {"hw.inc": hw, "vars.asm": vars_, "objects.asm": objects, "world.asm": world, "wpn.asm": wpn, "combat.asm": combat,
+def ai(t, n):
+    # The two per-frame enemy loops: find the next enemy of the player's room with CPIR instead of
+    # computing each slot's addresses in turn. Same enemies, same order, wObjI ends at wEnN.
+    head = ".lp:\n    ENPTR wEnState\n    ld a, [hl]\n    cp EN_GONE\n    jr z, .next\n"
+    t = sub(t, n, head + "    ld b, a\n",
+            ".lp:\n    call EnNextHere\n    jp nz, .done\n" + head[len(".lp:\n"):] + "    ld b, a\n")
+    t = sub(t, n, ".next:\n    ld hl, wObjI\n    inc [hl]\n    ld a, [wEnN]\n    cp [hl]\n    jr nz, .lp\n.done:\n",
+            ".next:\n    ld a, [wObjI]\n    inc a\n    jp .lp\n.done:\n")
+    t = sub(t, n, head + "    cp EN_DEAD\n",
+            ".lp:\n    call EnNextHere\n    ret nz\n" + head[len(".lp:\n"):] + "    cp EN_DEAD\n")
+    t = sub(t, n, ".next:\n    ld hl, wObjI\n    inc [hl]\n    ld a, [wEnN]\n    cp [hl]\n    jp nz, .lp\n    ret\n\n.stand:\n",
+            ".next:\n    ld a, [wObjI]\n    inc a\n    jp .lp\n\n.stand:\n")
+    return sub(t, n, "; A8 eu_idle.\n", """; A = first slot to test. Z: wObjI = the next enemy from there that is in the player's room. NZ: there
+; is none, wObjI = wEnN. Clobbers A, BC, DE, HL.
+EnNextHere:
+    ld e, a
+    ld d, 0
+    ld a, [wEnN]
+    sub e
+    jr z, .none
+    jr c, .none
+    ld c, a
+    ld b, 0
+    ld hl, wEnRoom
+    add hl, de
+    ld a, [wRoom]
+    db $ED, $B1                     ; cpir
+    jr nz, .none
+    dec hl
+    ld a, l
+    sub LOW(wEnRoom)
+    ld [wObjI], a
+    cp a                            ; Z
+    ret
+.none:
+    ld a, [wEnN]
+    ld [wObjI], a
+    or 1                            ; NZ
+    ret
+
+; A8 eu_idle.
+""")
+
+
+PATCHES = {"ai.asm": ai, "hw.inc": hw, "vars.asm": vars_, "objects.asm": objects, "world.asm": world, "wpn.asm": wpn, "combat.asm": combat,
            "hud.asm": hud, "music.asm": music}

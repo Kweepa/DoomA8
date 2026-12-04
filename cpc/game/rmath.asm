@@ -224,23 +224,45 @@ Lerp16::
     ret
 
 ; B:D:E = 24-bit numerator (B high), C = divisor, quotient must fit 16 bits (B < C).
-; DE = floor(N / C). Clobbers A, B, H.
-Div24x8::
-    ld h, 16
-.div:
-    sla e
-    rl d
-    rl b
-    jr c, .sub
-    ld a, b
+; DE = floor(N / C), B = remainder. Clobbers A, H. Unrolled: A = remainder, HL = dividend / quotient.
+; The enemies' sight tests divide small numbers many times a frame, so when B:D < C the eight leading
+; zero quotient bits are skipped.
+MACRO DIVBIT
+    add hl, hl
+    rla
+    jr c, .s\@
     cp c
-    jr c, .nosub
-.sub:
-    ld a, b
+    jr c, .n\@
+.s\@:
     sub c
+    inc l
+.n\@:
+ENDM
+
+Div24x8::
+    push hl
+    EXDEHL                          ; HL = D:E
+    ld a, b
+    and a
+    jr nz, .full
+    ld a, h
+    cp c
+    jr nc, .clear
+    ld h, l                         ; A = D < C: eight bits left
+    ld l, 0
+    jp .half
+.clear:
+    xor a
+.full:
+    REPT 8
+    DIVBIT
+    ENDR
+.half:
+    REPT 8
+    DIVBIT
+    ENDR
     ld b, a
-    inc e
-.nosub:
-    dec h
-    jr nz, .div
+    EXDEHL                          ; DE = quotient
+    pop hl
+    ld h, 0
     ret

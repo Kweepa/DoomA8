@@ -791,6 +791,11 @@ CpcPalette::
     inc h
 .p:
     ld d, [hl]
+    ld a, c
+    and $FE                         ; the A8 ignores bit 0
+    jr nz, .notblk
+    ld d, $54                       ; pure black paper stays black
+.notblk:
     ld e, 0
     call .set
     ld de, InkHue - PaperHue

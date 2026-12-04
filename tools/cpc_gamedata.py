@@ -56,8 +56,9 @@ def ink_table():
 
 
 # Room colours by A8 hue (paper byte >> 4), as firmware colour numbers: a dim paper and a bright ink.
-# The nearest-colour match gives rooms whose ink and paper are barely apart.
-PAPER_HUE = [0, 12, 3, 3, 4, 4, 5, 1, 1, 1, 1, 10, 9, 9, 9, 12]
+# The nearest-colour match gives rooms whose ink and paper are barely apart. Grey (hue 0) paper is blue,
+# the darkest colour that is not black; CpcPalette keeps black for A8 paper $00 only.
+PAPER_HUE = [1, 12, 3, 3, 4, 4, 5, 1, 1, 1, 1, 10, 9, 9, 9, 12]
 INK_HUE = [26, 24, 15, 16, 17, 17, 17, 14, 20, 20, 20, 23, 22, 22, 21, 24]
 
 

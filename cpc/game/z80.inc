@@ -43,6 +43,17 @@ ENDM
 MACRO SBC_HL_DE
     db $ED, $52
 ENDM
+MACRO SBC_HL_BC
+    db $ED, $42
+ENDM
+MACRO JP_M_                         ; jp m, nn (the SM83 has no sign flag)
+    db $FA
+    dw \1
+ENDM
+MACRO JP_P_                         ; jp p, nn
+    db $F2
+    dw \1
+ENDM
 MACRO LDI_                          ; (de) <- (hl), both up, bc down
     db $ED, $A0
 ENDM

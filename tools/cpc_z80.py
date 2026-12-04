@@ -380,4 +380,14 @@ class CPC:
                 self.pc = (self.pc - 2) & 0xFFFF
                 return 6
             return 5
+        elif op == 0xB1:                # cpir, one pass per step
+            v = self.m[self.hl()]
+            res = (r[7] - v) & 255
+            self.set_rp(2, self.hl() + 1)
+            self.set_rp(0, bc - 1)
+            self.f = (self.f & CF) | (res & SF) | (ZF if res == 0 else 0)
+            if res and bc != 1:
+                self.pc = (self.pc - 2) & 0xFFFF
+                return 6
+            return 4
         raise NotImplementedError("ED %02X" % op)
