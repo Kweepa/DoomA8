@@ -32,4 +32,4 @@ mike wyatt and contributors.
 
 Thanks y'all!
 
-DoomBBC v1.01.0, built 2 Dec 2026
+DoomBBC v1.01.0, built 4 Dec 2026

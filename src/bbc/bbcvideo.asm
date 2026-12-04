@@ -81,13 +81,14 @@ set_draw_ptrs
 	bpl -
 	rts
 
-; show_buf is the publish; the vsync IRQ loads R12/R13 from it. The HUD text
-; changed this frame goes out first (hud.asm writes HUD_SCR during update).
+; show_buf is the publish; the vsync IRQ loads R12/R13 from it. Then the HUD text
+; changed since the last publish goes out (hud.asm writes HUD_SCR during update).
+; pub_ff is read before the flush: a vsync during it has already flipped, and
+; wait_draw_free must not wait for another.
 apply_show
-	jsr hud_flush
 	lda frame_flag
 	sta pub_ff
-	rts
+	jmp hud_flush
 
 wait_draw_free
 -
