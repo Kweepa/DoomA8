@@ -1,0 +1,814 @@
+{
+  "seed": 165,
+  "start": "wait_key",
+  "god": true,
+  "scenarios": [
+    {
+      "name": "0:00 cold open: pan across green armour and pillars, run for the door",
+      "level": 1,
+      "room": "Start",
+      "player": {
+        "x": 63.5,
+        "z": 125.5,
+        "face": 290
+      },
+      "pickups": [
+        {
+          "type": "green armor",
+          "x": 66.5,
+          "z": 136.5
+        }
+      ],
+      "settle_ms": 300,
+      "script": [
+        {
+          "ms": 920,
+          "hold": [
+            "turn_r"
+          ]
+        },
+        {
+          "ms": 1700,
+          "hold": [
+            "fwd"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:02.5 pistol: drop a trooper, full death animation",
+      "level": 1,
+      "room": "Computer Room",
+      "player": {
+        "x": 86.5,
+        "z": 161.5
+      },
+      "weapons": [
+        "pistol"
+      ],
+      "select": "pistol",
+      "enemies": [
+        {
+          "type": "possessed",
+          "x": 92,
+          "z": 161,
+          "hold": true,
+          "attack": false
+        }
+      ],
+      "settle_ms": 300,
+      "script": [
+        {
+          "ms": 1400,
+          "hold": [
+            "fire"
+          ]
+        },
+        {
+          "ms": 1100,
+          "hold": []
+        }
+      ]
+    },
+    {
+      "name": "0:04 fist: run over health bonuses, punch a trooper",
+      "level": 1,
+      "room": "Mezzanine",
+      "player": {
+        "x": 141.5,
+        "z": 138.5,
+        "face": 180
+      },
+      "weapons": [
+        "pistol"
+      ],
+      "select": "fist",
+      "pickups": [
+        {
+          "type": "health bonus",
+          "x": 141.5,
+          "z": 133.5
+        },
+        {
+          "type": "health bonus",
+          "x": 141.5,
+          "z": 128.5
+        }
+      ],
+      "enemies": [
+        {
+          "type": "possessed",
+          "x": 141,
+          "z": 121,
+          "hold": true,
+          "attack": false
+        }
+      ],
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 1300,
+          "hold": [
+            "fwd"
+          ]
+        },
+        {
+          "ms": 1300,
+          "hold": [
+            "fwd",
+            "fire"
+          ]
+        }
+      ],
+      "hp": 60
+    },
+    {
+      "name": "0:06 shotgun: grab it, blast the barrel between two troopers",
+      "level": 1,
+      "room": "End",
+      "player": {
+        "x": 119.5,
+        "z": 86.0,
+        "face_toward": "barrel0"
+      },
+      "weapons": [
+        "pistol"
+      ],
+      "select": "pistol",
+      "pickups": [
+        {
+          "type": "shotgun",
+          "x": 119.5,
+          "z": 82.5
+        }
+      ],
+      "barrels": [
+        {
+          "x": 119,
+          "z": 75
+        }
+      ],
+      "enemies": [
+        {
+          "type": "possessed",
+          "x": 116,
+          "z": 74,
+          "hold": true,
+          "attack": false
+        },
+        {
+          "type": "possessed",
+          "x": 122,
+          "z": 74,
+          "hold": true,
+          "attack": false
+        }
+      ],
+      "clear_pickups": true,
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 500,
+          "hold": [
+            "fwd"
+          ]
+        },
+        {
+          "ms": 700,
+          "hold": [
+            "fire"
+          ]
+        },
+        {
+          "ms": 1100,
+          "hold": []
+        }
+      ]
+    },
+    {
+      "name": "0:08 imp: side-step the fireball, blast it, hit the exit switch",
+      "level": 1,
+      "room": "Exit",
+      "player": {
+        "x": 120.5,
+        "z": 61.5,
+        "face_toward": "enemy0"
+      },
+      "weapons": [
+        "pistol",
+        "shotgun"
+      ],
+      "select": "shotgun",
+      "enemies": [
+        {
+          "type": "imp",
+          "x": 116,
+          "z": 59,
+          "state": "awake"
+        }
+      ],
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 250,
+          "hold": [
+            "strafe_l"
+          ]
+        },
+        {
+          "ms": 250,
+          "hold": [
+            "strafe_r"
+          ]
+        },
+        {
+          "ms": 1000,
+          "hold": [
+            "fire"
+          ]
+        },
+        {
+          "ms": 300,
+          "hold": [
+            "turn_r"
+          ]
+        },
+        {
+          "ms": 800,
+          "hold": [
+            "fwd"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:10 E1M2 chainsaw: run the dark hall, saw out, chew an imp",
+      "level": 2,
+      "room": "Cacodemon Den",
+      "player": {
+        "x": 100.5,
+        "z": 71.5,
+        "face": 180
+      },
+      "weapons": [
+        "pistol",
+        "chainsaw"
+      ],
+      "select": "pistol",
+      "enemies": [
+        {
+          "type": "imp",
+          "x": 100,
+          "z": 64,
+          "hold": true,
+          "attack": false
+        }
+      ],
+      "clear_pickups": true,
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 300,
+          "hold": [
+            "fwd"
+          ]
+        },
+        {
+          "ms": 500,
+          "hold": [
+            "fwd"
+          ],
+          "weapon": "chainsaw"
+        },
+        {
+          "ms": 3000,
+          "hold": [
+            "fwd",
+            "fire"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:12.5 E1M2 red keycard and blue combat armour",
+      "level": 2,
+      "room": "Upper control",
+      "player": {
+        "x": 204.5,
+        "z": 83.5,
+        "face": 270
+      },
+      "pickups": [
+        {
+          "type": "blue armor",
+          "x": 197.5,
+          "z": 83.5
+        },
+        {
+          "type": "red keycard",
+          "x": 190.5,
+          "z": 83.5
+        }
+      ],
+      "clear_pickups": true,
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 2100,
+          "hold": [
+            "fwd"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:14.5 E1M3 radsuit, wade the nukage channel",
+      "level": 3,
+      "room": "Sludge",
+      "player": {
+        "x": 135.5,
+        "y": 50,
+        "z": 160.5,
+        "face": 270
+      },
+      "pickups": [
+        {
+          "type": "radsuit",
+          "x": 131.5,
+          "y": 50,
+          "z": 160.5
+        }
+      ],
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 2500,
+          "hold": [
+            "fwd"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:17 E1M3 step on the plate, the stairs rise",
+      "level": 3,
+      "room": "Light hall",
+      "player": {
+        "x": 188.5,
+        "z": 128.5,
+        "face": 90
+      },
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 750,
+          "hold": [
+            "fwd"
+          ]
+        },
+        {
+          "ms": 1900,
+          "hold": []
+        }
+      ]
+    },
+    {
+      "name": "0:19.5 E1M4 chaingun vs a charging pinky",
+      "level": 4,
+      "room": "Cacodemon Den",
+      "player": {
+        "x": 131.5,
+        "z": 176.5
+      },
+      "weapons": [
+        "pistol",
+        "chaingun"
+      ],
+      "select": "chaingun",
+      "ammo": {
+        "bullets": 200
+      },
+      "enemies": [
+        {
+          "type": "pinky",
+          "x": 140,
+          "z": 163,
+          "state": "awake"
+        }
+      ],
+      "settle_ms": 300,
+      "script": [
+        {
+          "ms": 600,
+          "hold": []
+        },
+        {
+          "ms": 1900,
+          "hold": [
+            "fire"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:22 lift: step on, ride it down into the pit, blast the waiting troopers (E1M2 pit lift; E1M5's lift is not reachable from its top)",
+      "level": 2,
+      "room": "Acid Pit",
+      "player": {
+        "x": 67.5,
+        "y": 53,
+        "z": 152.5,
+        "face": 0
+      },
+      "weapons": [
+        "pistol",
+        "shotgun"
+      ],
+      "select": "shotgun",
+      "enemies": [
+        {
+          "type": "possessed",
+          "x": 72,
+          "z": 163,
+          "hold": 1900,
+          "attack": false
+        },
+        {
+          "type": "possessed",
+          "x": 79,
+          "z": 164,
+          "hold": 1900,
+          "attack": false
+        }
+      ],
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 350,
+          "hold": [
+            "strafe_r"
+          ]
+        },
+        {
+          "ms": 1300,
+          "hold": []
+        },
+        {
+          "ms": 1600,
+          "hold": [
+            "fire"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:24.5 E1M6 rocket down the long corridor into a pack",
+      "level": 6,
+      "room": "Cinder Vault",
+      "player": {
+        "x": 145.5,
+        "z": 95.5,
+        "face": 270
+      },
+      "weapons": [
+        "pistol",
+        "rocket"
+      ],
+      "select": "rocket",
+      "ammo": {
+        "rockets": 10
+      },
+      "enemies": [
+        {
+          "type": "imp",
+          "x": 124,
+          "z": 94,
+          "hold": true,
+          "attack": false
+        },
+        {
+          "type": "imp",
+          "x": 123,
+          "z": 97,
+          "hold": true,
+          "attack": false
+        },
+        {
+          "type": "possessed",
+          "x": 126,
+          "z": 96,
+          "hold": true,
+          "attack": false
+        },
+        {
+          "type": "possessed",
+          "x": 121,
+          "z": 95,
+          "hold": true,
+          "attack": false
+        }
+      ],
+      "settle_ms": 300,
+      "script": [
+        {
+          "ms": 200,
+          "hold": [
+            "fire"
+          ]
+        },
+        {
+          "ms": 2800,
+          "hold": []
+        }
+      ]
+    },
+    {
+      "name": "0:27.5 E1M7 strafe-run round the pillar through crossfire",
+      "level": 7,
+      "room": "Bone Yard",
+      "player": {
+        "x": 137.5,
+        "z": 198.5,
+        "face": 0
+      },
+      "weapons": [
+        "pistol",
+        "shotgun"
+      ],
+      "select": "shotgun",
+      "enemies": [
+        {
+          "type": "imp",
+          "x": 148,
+          "z": 211,
+          "state": "awake"
+        },
+        {
+          "type": "imp",
+          "x": 108,
+          "z": 192,
+          "state": "awake"
+        },
+        {
+          "type": "possessed",
+          "x": 148,
+          "z": 190,
+          "state": "awake"
+        },
+        {
+          "type": "possessed",
+          "x": 112,
+          "z": 211,
+          "state": "awake"
+        }
+      ],
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 170,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 130,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:30 E1M8 the Barons wake and stalk forward",
+      "level": 8,
+      "room": "Acid Pit",
+      "player": {
+        "x": 128.5,
+        "z": 182.5,
+        "face": 180
+      },
+      "weapons": [
+        "pistol",
+        "rocket"
+      ],
+      "select": "rocket",
+      "ammo": {
+        "rockets": 20
+      },
+      "enemies": [
+        {
+          "type": "baron",
+          "x": 122,
+          "z": 150,
+          "state": "awake",
+          "attack": false
+        },
+        {
+          "type": "baron",
+          "x": 135,
+          "z": 148,
+          "state": "awake",
+          "attack": false
+        }
+      ],
+      "settle_ms": 300,
+      "script": [
+        {
+          "ms": 2800,
+          "hold": []
+        },
+        {
+          "ms": 700,
+          "hold": [
+            "back"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0:33.5 E1M8 circle-strafe a Baron with rockets, dodge the plasma",
+      "level": 8,
+      "room": "Acid Pit",
+      "player": {
+        "x": 128.5,
+        "z": 165.5,
+        "face": 180
+      },
+      "weapons": [
+        "pistol",
+        "rocket"
+      ],
+      "select": "rocket",
+      "ammo": {
+        "rockets": 20
+      },
+      "enemies": [
+        {
+          "type": "baron",
+          "x": 128,
+          "z": 152,
+          "state": "awake"
+        }
+      ],
+      "settle_ms": 200,
+      "script": [
+        {
+          "ms": 650,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 250,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 650,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 250,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 650,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 250,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        },
+        {
+          "ms": 650,
+          "hold": [
+            "strafe_r",
+            "fire"
+          ]
+        },
+        {
+          "ms": 250,
+          "hold": [
+            "turn_l",
+            "fire"
+          ]
+        }
+      ]
+    }
+  ]
+}

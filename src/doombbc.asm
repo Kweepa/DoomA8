@@ -109,6 +109,10 @@ mod_bbcstats
 !source "bbc/bbcstats.asm"
 mod_bbcjoy
 !source "bbc/bbcjoy.asm"
+!if VIDEO {
+mod_video
+!source "video.asm"
+}
 seg_main_end
 end_game = seg_main_end
 

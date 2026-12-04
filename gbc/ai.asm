@@ -2985,7 +2985,7 @@ EnEnterApproach:
     ret
 
 ; A8 enemy_enter_alert: the sight bark, then straight to approach.
-EnEnterAlert:
+EnEnterAlert::
     ld hl, SndSight
     call EnCue
     jr EnEnterApproach
@@ -3040,6 +3040,10 @@ EnAtkPlay:
     jp PlaySound
 ; A8 enemy_enter_attack (possessed): attack clip from frame 0, face the player.
 EnEnterAttack:
+IF DEF(VIDEO)
+    call VidAtkHeld                 ; gbc/video.asm: scenario attack hold-off
+    ret nz
+ENDC
     ld a, EN_ATTACK
     call EnSetStateA
     ENPTR wEnFrame
@@ -3049,6 +3053,10 @@ EnEnterAttack:
 
 ; A8 enemy_enter_demon_attack: as EnEnterAttack, and the step accumulator restarts.
 EnEnterDemonAttack:
+IF DEF(VIDEO)
+    call VidAtkHeld
+    ret nz
+ENDC
     ld a, EN_ATTACK
     call EnSetStateA
     ENPTR wEnFrame
@@ -3385,6 +3393,11 @@ MapPtrHL:
 ; ---- the per-frame update ------------------------------------------------------------------
 
 AiTick::
+IF DEF(VIDEO)
+    ld a, [wVidMode]                ; gbc/video.asm: frozen while waiting / done
+    and a
+    ret nz
+ENDC
     call EnemiesUpdate
     jp ProjUpdate
 
@@ -3440,6 +3453,14 @@ EnemiesUpdate::
     ld a, [wRoom]
     cp [hl]
     jr nz, .next
+IF DEF(VIDEO)
+    ENPTR wVidHoldL                 ; gbc/video.asm: placed enemy stands still (still takes damage)
+    ld a, [hl]
+    ld de, 2 * 24
+    add hl, de
+    or [hl]
+    jr nz, .next
+ENDC
     ld a, b
     cp EN_ALERT
     jr c, .idle                     ; 0 (and reserved 1): idle

@@ -6,6 +6,15 @@
 ; Shared "id" prefix, then dqd / kfa / mapNN.
 !zone cheats
 
+!if VIDEO {
+; VIDEO builds: no typed cheats (each scenario sets the loadout). Saves ~500 B of
+; GAME for the scenario runner; the entry points stay.
+cheat_init
+check_cheats
+apply_cheats
+	rts
+} else {
+
 CHEAT_IDLE	= 0
 CHEAT_GOT_I	= 1
 CHEAT_AFTER_ID	= 2
@@ -293,6 +302,8 @@ apply_map
 	jmp episode_done
 .am_rts
 	rts
+
+}
 
 ; A = lo, Y = hi. Status row, STATUS_MS.
 cheat_show

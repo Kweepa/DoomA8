@@ -78,6 +78,10 @@ mod_cheats
 !source "cheats.asm"
 mod_loader
 !source "loader.asm"
+!if VIDEO {
+mod_video
+!source "video.asm"
+}
 
 !source "a8sio.asm"
 !source "a8tabs.asm"

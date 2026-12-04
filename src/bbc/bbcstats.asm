@@ -3,6 +3,24 @@
 ; blanked, as for the entering card); any fire key continues.
 !zone bbcstats
 
+!if VIDEO {
+; VIDEO builds: no level-end card or stats (frees ~1.2 KB of main for the scenario runner;
+; the BBC heap has almost no slack). Secret triggers still latch.
+st_time_tick
+bbc_level_stats
+bbc_map_card
+	rts
+bbc_trig_enter
+	+lda_mx tr_purpose
+	cmp #TRIG_SECRET
+	bne +
+	ora #$f0
+	+sta_mx tr_purpose
+	rts
++
+	jmp trig_enter
+} else {
+
 ST_W = 20				; the card is 20 columns wide (MODE 5), as on the GBC
 
 ; Called once per frame (doom_main.asm) after calc_frame_dt.
@@ -613,3 +631,4 @@ bbc_map_card
 	lda #0
 	sta view_hide			; back to the split screen (the overlay clears it too)
 	rts
+}

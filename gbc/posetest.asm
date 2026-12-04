@@ -7,6 +7,7 @@ INCLUDE "map_fields.inc"
 
 SECTION "posetest", ROM0
 
+IF !DEF(VIDEO)                      ; test checksums only; VIDEO needs the ROM0 room
 ; D = s1, E = s2 over the whole framebuffer (same as gbc_room.fletcher).
 FletcherFB:
     ld hl, FB
@@ -24,6 +25,7 @@ FletcherFB:
     or c
     jr nz, .l
     ret
+ENDC
 
 ; HL = src, DE = dst, B = count (>0)
 CopyBytes:

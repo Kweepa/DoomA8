@@ -21,8 +21,8 @@ ENDM
 ; Called once per game frame after wMoveDt is set: hJoy = pad now plus buttons tapped since the last
 ; frame, and the hold counters move to wHold* (clamped) and restart.
 ReadJoy::
-IF DEF(SMOKEDRAW)
-    ld a, [wScriptJoy]              ; scripted input
+IF DEF(SMOKEDRAW) || DEF(VIDEO)
+    ld a, [wScriptJoy]              ; scripted input (VIDEO: gbc/video.asm)
     ldh [hJoy], a
     jr HoldsFromJoy
 ENDC

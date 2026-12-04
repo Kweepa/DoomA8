@@ -1115,6 +1115,9 @@ play_up1
 play_up2
 	jsr mulset_init
 	jsr world_init
+!if VIDEO {
+	jsr video_apply
+}
 	jsr maybe_stream_room
 	jsr init_hud
 	jsr hud_ammo
@@ -1203,6 +1206,9 @@ enter_card
 }
 
 next_level
+!if VIDEO {
+	rts				; video.asm: an exit switch / trigger ends nothing (the script moves on)
+}
 !if PLATFORM = PLAT_BBC {
 	jsr bbc_level_stats
 	jsr bbc_map_card

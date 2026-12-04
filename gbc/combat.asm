@@ -148,6 +148,19 @@ PickupScan::
     ld [wPkZ], a
     inc hl
     push hl
+IF DEF(VIDEO)
+    ld a, [wPkIdx]                  ; gbc/video.asm moves / re-types things: type, x, z from the map
+    ld c, a
+    ld a, F_TH_TYPE
+    call MapGet
+    ld [wPkType], a
+    ld a, F_TH_X
+    call MapGet
+    ld [wPkX], a
+    ld a, F_TH_Z
+    call MapGet
+    ld [wPkZ], a
+ENDC
     ld a, [wPkType]
     cp TH_LIGHTPOST
     jr nc, .next                    ; props (lightpost, barrel) are not pickups
@@ -552,6 +565,11 @@ AngleTo::
 ; wait is CombatUpdate). Starts the HURT_FLASH_MS red border (gbc/hud.asm PaletteUpdate).
 PlayerDamage::
     ld c, a
+IF DEF(VIDEO)
+    ld a, [wVidGod]                 ; gbc/video.asm: scenario god mode
+    and a
+    ret nz
+ENDC
     ld a, [wHP]
     and a
     ret z                           ; already dead
@@ -681,6 +699,9 @@ LevelUpdate::
     ret z
     xor a
     ld [wNextLevelReq], a
+IF DEF(VIDEO)
+    ret                             ; gbc/video.asm: an exit ends nothing (the script moves on)
+ENDC
     ld [wHaveKeys], a
     ld a, [wLevel]
     inc a

@@ -5,6 +5,7 @@ HUD_FRAME_MS	= 0				; 1 = frame time ms on HUD row 0
 HUD_POS		    = 0				; 1 = X/Y/Z/yaw/pitch on HUD row 2 (blank line when off)
 INF_AMMO		= 0				; 1 = guns fire without spending ammo
 JUKEBOX		= 0				; 1 = Jukebox row in the menu (one tune; off for now)
+VIDEO		= 0				; 1 = scripted video scenarios (tools/video_build.py sets it in its own tree)
 
 ; Stage buckets closed by prof_add_bucket.
 PROF_CLEAR	= 0

@@ -58,6 +58,11 @@ enemies_update
 	+lda_mx en_room
 	cmp room_idx
 	bne .eu_skip
+!if VIDEO {
+	lda vid_hold_l,x			; video.asm: placed enemy stands still (still takes damage)
+	ora vid_hold_h,x
+	bne .eu_skip
+}
 .eu_do
 	lda en_state,x
 	tay
@@ -838,6 +843,12 @@ enemy_shoot_cue
 ; Zero step so a leap doesn't inherit chase cadence.
 enemy_enter_demon_attack
 	ldx enemy_idx
+!if VIDEO {
+	jsr video_atk_ok
+	bcs +
+	rts
++
+}
 	lda #EN_ATTACK
 	sta en_state,x
 	lda #0
@@ -851,6 +862,12 @@ enemy_enter_demon_attack
 ; Generic Grunt-class attack entry. Streamed types call this after policy checks.
 enemy_enter_attack
 	ldx enemy_idx
+!if VIDEO {
+	jsr video_atk_ok
+	bcs +
+	rts
++
+}
 	lda #EN_ATTACK
 	sta en_state,x
 	lda #0

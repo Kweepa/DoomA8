@@ -56,7 +56,7 @@ Start:
 
 ; LCD off, interrupts off. The menu (gbc/menu.asm) runs first, then the game is set up from scratch.
 Reboot:
-IF !DEF(TEST_EXIT) && !DEF(LIVETEST) && !DEF(INTERTEST)
+IF !DEF(TEST_EXIT) && !DEF(LIVETEST) && !DEF(INTERTEST) && !DEF(VIDEOCHECK)
     ld a, BANK(MenuRunB)
     ld [rROMB0], a
     call MenuRunB
@@ -206,6 +206,14 @@ IF DEF(INTERTEST)
     ld [wNextLevelReq], a
 ENDC
 
+IF DEF(VIDEO)
+    xor a                           ; gbc/video.asm: load and set up scenario 0
+    ld [wVidIdx], a
+    inc a
+    ld [wVidPhase], a
+    call VideoMain
+ENDC
+
 MainLoop:
 IF DEF(TEST_EXIT)
     ; Test builds stop here; park instead of running the demo.
@@ -293,7 +301,34 @@ ENDC
     call PickupScan
     call CombatUpdate
     call HudUpdate
+IF DEF(VIDEO)
+    call VideoMain
+ENDC
     jp Demo
+
+IF DEF(VIDEO)
+; gbc/video.asm VideoStepB (bank 11) asks for LoadLevel / EnterRoom, which map their own banks.
+VideoMain::
+    ld a, BANK(VideoStepB)
+    ld [rROMB0], a
+    call VideoStepB                 ; A = 0 done, 1 load level B, 2 enter room B
+    dec a
+    jr z, .load
+    dec a
+    jr z, .room
+    ld a, [wLevelBank]
+    ld [rROMB0], a
+    ret
+.load:
+    ld a, b
+    call LoadLevel
+    call WpnInit
+    jr VideoMain
+.room:
+    ld a, b
+    call EnterRoom
+    jr VideoMain
+ENDC
 
 IF !DEF(TEST_EXIT) && !DEF(LIVETEST)
 ; After E1M8 (LevelUpdate): back to the menu, which shows the ending pages (A8 episode_done -> game_complete).

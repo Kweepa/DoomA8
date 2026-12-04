@@ -19,7 +19,11 @@ irq_add_ms
 
 ; Snapshot then build turn + wish from hold_*.
 read_input
+!if VIDEO {
+	jsr video_snapshot			; scripted holds (video.asm); 0 bytes on the BBC LO segment
+} else {
 	jsr snapshot_input
+}
 	lda #0
 	sta wish_dx
 	sta wish_dxh

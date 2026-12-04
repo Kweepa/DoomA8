@@ -482,6 +482,30 @@ EN_PAIN		= 5
 EN_DYING		= 6
 EN_DEAD		= 7			; last death frame; stays until level reload
 EN_GONE		= 8
+; Video scenario runner (VIDEO builds only, video.asm). In play_bss_free.
+vid_idx		= play_bss_free			; current scenario (vs_* index)
+vid_mode	= vid_idx + 1			; 0 script runs, 1 frozen until fire, 2 done (frozen)
+vid_step	= vid_mode + 1			; current step (vp_* index)
+vid_ms_l	= vid_step + 1			; ms left in the step
+vid_ms_h	= vid_ms_l + 1
+vid_bits	= vid_ms_h + 1			; hold bits of the step (video_gen.py)
+vid_fire	= vid_bits + 1			; in_fire seen by the last snapshot (wait key)
+vid_wpend	= vid_fire + 1			; 1 = wake vid_wake enemies on the first run frame
+vid_room	= vid_wpend + 1			; scenario room while placing enemies
+vid_rec		= vid_room + 1			; record loop index
+vid_end		= vid_rec + 1			; record loop bound
+vid_tmp		= vid_end + 1			; snapshot bit shifter
+; Two ms clocks per enemy, $FFFF = for good. lo bytes then hi bytes, each 2 * ENEMY_MAX, so
+; video_main runs both down in one loop.
+vid_atk_l	= vid_tmp + 1			; ENEMY_MAX: ms before it may attack
+vid_hold_l	= vid_atk_l + ENEMY_MAX		; ENEMY_MAX: ms it stands still (no think)
+vid_atk_h	= vid_hold_l + ENEMY_MAX
+vid_hold_h	= vid_atk_h + ENEMY_MAX
+vid_wake	= vid_hold_h + ENEMY_MAX		; ENEMY_MAX: 1 = enter alert when the script starts
+VID_BSS_END	= vid_wake + ENEMY_MAX
+!if  VID_BSS_END > a8_pal_hue {
+	!error "video BSS overlaps the PAL hue table"
+}
 ENEMY_DETECT	= 32		; Chebyshev XZ wake distance
 ENEMY_STEP_MS	= 200		; approach cell cadence (dt acc + remainder)
 ENEMY_STEP_JIT	= $7f		; approach entry step phase mask, < ENEMY_STEP_MS

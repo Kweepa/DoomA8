@@ -27,7 +27,11 @@ start
 	sta load_device
 }
 	jsr install_reboot_stub
+!if VIDEO {
+	jsr video_init				; A = scenario 0's level
+} else {
 	lda #START_LEVEL
+}
 	sta level_num
 	jsr LoadLevel
 	bcc .start_ok
@@ -104,7 +108,11 @@ main
 	jsr update_barrel_chain
 	jsr update_status
 	jsr update_triggers
+!if VIDEO {
+	jsr video_enemies
+} else {
 	jsr enemies_update
+}
 !if  PROFILE = 1 {
 	ldy #PROF_UPDATE
 	jsr prof_add_bucket
@@ -113,4 +121,8 @@ main
 	jsr face_tick
 }
 	jsr hud_print
+!if VIDEO {
+	jmp video_main
+} else {
 	jmp main
+}

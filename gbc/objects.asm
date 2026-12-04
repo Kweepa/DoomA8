@@ -303,6 +303,19 @@ DrawWorldObjects::
     pop de
     and a
     jr nz, .nextT
+IF DEF(VIDEO)
+    ld a, [wTmpAux]                 ; gbc/video.asm moves / re-types things: type, x, z from the map
+    ld c, a
+    ld a, F_TH_X
+    call MapGet
+    ld b, a
+    ld a, F_TH_Z
+    call MapGet
+    ld d, a
+    ld a, F_TH_TYPE
+    call MapGet
+    ld [wTmpKind], a
+ENDC
     push bc                         ; live height (a car carries it): the map field, not the ROM entry
     ld a, [wTmpAux]
     ld c, a

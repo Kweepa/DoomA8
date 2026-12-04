@@ -1,0 +1,69 @@
+{
+  "seed": 165,
+  "start": "wait_key",
+  "god": true,
+  "scenarios": [
+    {
+      "name": "pistol vs two troopers",
+      "level": 1, "room": "Computer Room",
+      "player": { "x": 86.5, "z": 161.5 },
+      "weapons": ["pistol"], "select": "pistol",
+      "enemies": [
+        { "type": "possessed", "x": 92, "z": 154, "state": "awake" },
+        { "type": "possessed", "x": 90, "z": 169, "attack": false }
+      ],
+      "settle_ms": 500,
+      "script": [
+        { "ms": 1200, "hold": ["fire"] },
+        { "ms": 1250, "hold": ["turn_l"] },
+        { "ms": 1500, "hold": ["fire"] },
+        { "ms": 800, "hold": [] }
+      ]
+    },
+    {
+      "name": "shotgun: barrel next to an imp",
+      "level": 1, "room": "Start",
+      "player": { "x": 56.5, "z": 134.5, "face_toward": "barrel0" },
+      "hp": 80, "armour": 50, "keys": ["blue"],
+      "weapons": ["pistol", "shotgun"], "select": "shotgun", "ammo": { "shells": 20 },
+      "enemies": [ { "type": "imp", "x": 70, "z": 141, "attack": false } ],
+      "barrels": [ { "x": 67, "z": 142 } ],
+      "clear_barrels": true,
+      "settle_ms": 700,
+      "script": [
+        { "ms": 300, "hold": ["fire"] },
+        { "ms": 1500, "hold": [] }
+      ]
+    },
+    {
+      "name": "chaingun vs imps in the hall",
+      "level": 2, "room": "Brimstone Hall",
+      "player": { "x": 125.5, "z": 170.5 },
+      "hp": 100, "armour": 100,
+      "weapons": ["pistol", "chaingun"], "select": "pistol", "ammo": { "bullets": 150 },
+      "enemies": [
+        { "type": "imp", "x": 139, "z": 175, "state": "awake", "attack": 1500 },
+        { "type": "imp", "x": 150, "z": 165, "state": "awake", "attack": 1500 }
+      ],
+      "settle_ms": 400,
+      "script": [
+        { "ms": 300, "weapon": "chaingun" },
+        { "ms": 2000, "hold": ["fire", "strafe_r"] },
+        { "ms": 1500, "hold": ["fire", "turn_l"] },
+        { "ms": 600, "hold": [] }
+      ]
+    },
+    {
+      "name": "rocket vs trooper in the lobby",
+      "level": 2, "room": "Lobby",
+      "player": { "x": 118.5, "z": 99.5, "face_toward": "enemy0" },
+      "weapons": ["pistol", "rocket"], "select": "rocket", "ammo": { "rockets": 10 },
+      "enemies": [ { "type": "possessed", "x": 118, "z": 80, "hold": true, "attack": false } ],
+      "settle_ms": 600,
+      "script": [
+        { "ms": 200, "hold": ["fire"] },
+        { "ms": 3000, "hold": [] }
+      ]
+    }
+  ]
+}

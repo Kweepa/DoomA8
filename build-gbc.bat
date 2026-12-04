@@ -8,6 +8,7 @@ REM build-gbc.bat bench  -> gbc\build\doomgbc_bench.gbc (timing run, see tools\g
 REM build-gbc.bat live   -> gbc\build\doomgbc_live.gbc (demo that stops after 3 frames; tools\gbc_check.py --live)
 REM build-gbc.bat inter -> gbc\build\doomgbc_inter.gbc (intermission screenshots, tools\gbc_intercheck.py)
 REM build-gbc.bat pose   -> gbc\build\doomgbc_pose.gbc (render checksums, see tools\gbc_posetest.py)
+REM build-gbc.bat video  -> gbc\build\doomgbc_video.gbc (scenarios from gbc\build\video.inc; use tools\video_build.py gbc)
 
 if exist "%~dp0setup-env.bat" call "%~dp0setup-env.bat"
 if not defined RGBDS set "RGBDS=C:\dev\tools\rgbds"
@@ -70,6 +71,14 @@ if /i "%~1"=="pose" (
   set "DEFS=-D TEST_EXIT=1 -D POSETEST=1"
   set "NAME=doomgbc_pose"
 )
+if /i "%~1"=="video" (
+  set "DEFS=-D VIDEO=1"
+  set "NAME=doomgbc_video"
+)
+if /i "%~1"=="videocheck" (
+  set "DEFS=-D VIDEO=1 -D VIDEOCHECK=1"
+  set "NAME=doomgbc_videocheck"
+)
 
 REM Release ROM goes to the project root (tracked); test variants stay in gbc\build.
 set "OUT=gbc\build\%NAME%.gbc"
@@ -115,7 +124,7 @@ if not defined GBC_SKIPGEN (
 )
 
 set "OBJS="
-for %%F in (main vars line fb bench math render posetest data input world collide doors entity objects wpn combat ai hud player level sound menu music intermission) do (
+for %%F in (main vars line fb bench math render posetest data input world collide doors entity objects wpn combat ai hud player level sound menu music intermission video) do (
   "%RGBDS%\rgbasm.exe" -Weverything %DEFS% -I gbc\ -I gbc\build\ -o gbc\build\%%F.o gbc\%%F.asm
   if errorlevel 1 exit /b 1
   call set "OBJS=%%OBJS%% gbc\build\%%F.o"

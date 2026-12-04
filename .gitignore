@@ -56,3 +56,10 @@ monitor.log
 # BBC port build outputs
 build/bbc/
 /build/rec
+
+# Video scenario builds (tools/video_build.py)
+/build/video/
+*_video.atr
+*_video.ssd
+*_video.gbc
+*_video.sav
