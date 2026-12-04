@@ -9,3 +9,5 @@ set RGBDS=C:\dev\tools\rgbds
 set GBEMU=C:\dev\tools\bgb\bgb64.exe
 REM BBC Master 128 build (run-bbc.bat): BeebEm exe.
 set BEEBEM=C:\app\BeebEm\BeebEm.exe
+REM Amstrad CPC build (run-cpc.bat): WinAPE exe.
+set WINAPE=C:\app\WinApe\WinApe.exe

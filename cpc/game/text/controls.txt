@@ -1,0 +1,13 @@
+^Cursors, W/S..^ Move
+^Left/Right....^ Turn
+^A/D...........^ Strafe
+^Space/Ctrl....^ Fire
+^Tab/Q/E.......^ Change weapon
+^Shift+turn....^ Strafe
+^
+Joystick: move and shoot. Hold fire
+button 2 to strafe.
+
+Walk into doors to open them.
+Walk over items to pick them up.
+Walk into switches to activate them.

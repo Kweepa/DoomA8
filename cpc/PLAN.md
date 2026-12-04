@@ -1,5 +1,8 @@
 # CPC 6128 port: memory map and plan (draft)
 
+**2026-12-04:** a first pass of the whole game exists and differs from this draft in places. See
+`README.md` for what was built.
+
 Based on the GBC build (`gbc/`, translated from the A8). Target: Amstrad CPC 6128, 128K, built-in
 disk, no firmware. Sizes marked "GBC" are from `gbc/build/doomgbc.map` (release, 2026-12-02);
 everything marked "est." is a guess until the code exists.
@@ -68,8 +71,9 @@ page 7 beside the AI.
 
 ## Screen
 
-Mode 0, 112x160 fat (2:1) pixels, 16 colours. CRTC R1 = 32 (64-byte rows, 56 used by the view),
-R6 = 25: view in character rows 0-19, HUD in rows 20-24 (40 lines). Buffers at `&4000` and `&C000`,
+Mode 0, 112x160 fat (2:1) pixels, 16 colours. CRTC R1 = 40 (80-byte rows, the middle 56 used by the view;
+was R1 = 32 until the HUD took the font unmodified), R6 = 25: view in character rows 0-19, HUD in rows
+20-23. Buffers at `&4000` and `&C000`,
 flip by writing R12.
 
 - Projection works in square 224x160 coordinates, FOCAL 117 (A8 horizontal field of view); the line

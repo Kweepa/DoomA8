@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Edits tools/cpc_game.py makes to its copies of the GBC sources (gbc/ itself is untouched). Every
+edit asserts how often its text occurs, so a change in gbc/ that breaks one stops the build."""
+
+
+def sub(text, name, old, new, count=1):
+    got = text.count(old)
+    if got != count:
+        raise SystemExit("cpc_patches: %s: %r found %d times, expected %d" % (name, old, got, count))
+    return text.replace(old, new)
+
+
+def cut(text, name, start, end, new=""):
+    """Replace from `start` up to (not including) `end` with `new`. end None: to the end of the file."""
+    if text.count(start) != 1:
+        raise SystemExit("cpc_patches: %s: %r found %d times" % (name, start, text.count(start)))
+    a = text.index(start)
+    if end is None:
+        return text[:a] + new
+    b = text.find(end, a)
+    if b < 0:
+        raise SystemExit("cpc_patches: %s: %r not found after %r" % (name, end, start))
+    return text[:a] + new + text[b:]
+
+
+def hw(t, n):
+    t = sub(t, n, "DEF VIEW_COLS   EQU 16", "DEF VIEW_COLS   EQU 28")     # 224 square coordinates / 8
+    t = sub(t, n, "DEF VIEW_ROWS   EQU 14", "DEF VIEW_ROWS   EQU 20")     # 160 / 8
+    t = sub(t, n, "DEF STACK_TOP   EQU $D000", "DEF STACK_TOP   EQU $C000")
+    t = sub(t, n, "DEF FOCAL_HALF  EQU 40", "DEF FOCAL_HALF  EQU 58")
+    return t + '\nINCLUDE "cpcconst.inc"\n'
+
+
+def vars_(t, n):
+    t = cut(t, n, "; Framebuffer: 16 columns", 'SECTION "benchram"')
+    t = sub(t, n, "wPoseOut::   ds 704", "wPoseOut::   ds 2")
+    t = sub(t, n, "wFindOut::   ds 190", "wFindOut::   ds 2")
+    t = sub(t, n, "wDbgOut::    ds 160", "wDbgOut::    ds 2")
+    return t
+
+
+def objects(t, n):
+    t = sub(t, n, "ld hl, 64\n", "ld hl, 112\n", 3)
+    t = sub(t, n, "ld hl, 56\n", "ld hl, 80\n", 3)
+    t = sub(t, n, "cp 128\n", "cp 224\n", 4)
+    t = sub(t, n, "sub EMUZ_OX - 4", "sub SPLAT_OX - 4")
+    t = sub(t, n, "cp VIEW_COLS - 3\n", "cp VIEW_COLS - SPLAT_WB\n")
+    t = sub(t, n, "ld a, VIEW_COLS - 3\n", "ld a, VIEW_COLS - SPLAT_WB\n")
+    t = sub(t, n, "sub EMUZ_OY\n", "sub SPLAT_OY\n")
+    t = sub(t, n, "cp VIEW_ROWS * 8 - 21", "cp VIEW_ROWS * 8 - SPLAT_H")
+    t = sub(t, n, "ld a, VIEW_ROWS * 8 - 21", "ld a, VIEW_ROWS * 8 - SPLAT_H")
+    t = cut(t, n, "; BC = image: db wb, h, ox, oy then wb columns", "; A8 splat_track")   # video.asm
+    t = cut(t, n, "; B = x, C = y (inside the viewport): one red pixel", "; ---- projectile circle")
+    return t
+
+
+def world(t, n):
+    return sub(t, n, "    ld [wLevelBank], a\n    ld [rROMB0], a\n",
+               "    ld [wLevelBank], a\n    call CpcLevelLoad\n    ld [rROMB0], a\n")
+
+
+def wpn(t, n):
+    t = cut(t, n, "    ; OBJ palettes: 0 = ink", "; ---- game-frame update", "    ret\n\n")
+    t = cut(t, n, "; ---- VBlank: tile upload + OAM", None)
+    return t
+
+
+def combat(t, n):
+    # level finished: platform.asm CpcNextLevel (snapshot, load, intermission, HUD)
+    start = "IF !DEF(TEST_EXIT) && !DEF(LIVETEST)\n    push af\n    ld a, BANK(ImSnapB)"
+    t = cut(t, n, start, "; ---- player shots", "    jp CpcNextLevel\n\n")
+    t = cut(t, n, "; VBlank: the staged palettes, then the HUD rows", "; ---- enemy geometry helpers")
+    return t
+
+
+def hud(t, n):
+    t = sub(t, n, 'INCLUDE "hudfont.inc"                   ; HudFontTiles, A8Pal\n', "")
+    t = cut(t, n, "; LCD off. HUD font into VRAM bank 0", "; ---- per frame", """HudInitB::
+    ld hl, wHudRows
+    ld b, 4 * HUD_W
+    xor a
+.clr:
+    ld [hl+], a
+    dec b
+    jr nz, .clr
+    ld hl, wHudShadow
+    ld b, 4 * HUD_W
+.clrs:
+    ld [hl+], a
+    dec b
+    jr nz, .clrs
+    ld [wStatusMs], a
+    ld [wStatusMs + 1], a
+    ld [wHurtMs], a
+    ld [wHurtMs + 1], a
+    ld [wCpcHud0], a
+    ld [wCpcHud1], a
+    ld a, $0F
+    ld [wHudDirty], a
+    ld a, $FF                           ; force the first palette build
+    ld [wPalBorder], a
+    ld [wPalRoom], a
+    jp PaletteUpdate
+
+""")
+    # the palettes are Gate Array inks, written at once (video.asm CpcPalette)
+    t = cut(t, n, "    ld hl, wPalStage\n    ld a, c", "; A = ms the last game frame took",
+            "    ld a, c\n    jp CpcPalette\n\n")
+    return t
+
+
+AY_MUSIC_OUT = """; ---- output (AY) ----------------------------------------------------------------------------------------------
+
+; E = register, A = value. Keeps BC, E.
+MusAy:
+    ld d, a
+    push bc
+    di
+    call AyWrite
+    ei
+    pop bc
+    ret
+
+; C = channel -> A = 1 << C.
+MusBit:
+    ld a, c
+    and a
+    ld a, 1
+    ret z
+    add a
+    bit 0, c
+    ret nz
+    add a
+    ret
+
+; Periods, noise, volumes and the mixer. A voice in noise class turns its channel into noise.
+MusOut:
+    ld a, $3F                       ; everything off
+    ld [wMusTmp], a
+    ld c, 0
+.ch:
+    MIDX wMusCol + 5
+    ld a, [hl]
+    and $30
+    ld b, a                         ; class: 0 tone, $20 noise, $30 silent
+    cp $30
+    ld a, 0
+    jr z, .vol
+    MIDX wMusV
+    ld a, [hl]
+    push af                         ; volume 0..15
+    ld a, b
+    cp $20
+    jr z, .noise
+    call MusBit
+    cpl
+    ld hl, wMusTmp
+    and [hl]
+    ld [hl], a
+    MIDX wMusCol                    ; period low
+    ld a, c
+    add a
+    ld e, a
+    ld a, [hl]
+    call MusAy
+    ld a, c
+    cp 2
+    jr z, .hi2
+    ld a, [wMusCol + 3]
+    bit 0, c
+    jr z, .hi
+    swap a
+    jr .hi
+.hi2:
+    ld a, [wMusCol + 4]
+.hi:
+    and $0F
+    inc e
+    call MusAy
+    jr .got
+.noise:
+    call MusBit
+    add a
+    add a
+    add a
+    cpl
+    ld hl, wMusTmp
+    and [hl]
+    ld [hl], a
+    MIDX wMusCol
+    ld a, [hl]
+    and $1F
+    ld e, 6
+    call MusAy
+.got:
+    pop af
+.vol:
+    ld e, a                         ; linear level -> AY volume
+    ld d, 0
+    ld hl, MusVolTab
+    add hl, de
+    ld a, c
+    add 8
+    ld e, a
+    ld a, [hl]
+    call MusAy
+    inc c
+    ld a, c
+    cp 3
+    jr nz, .ch
+    ld a, [wMusTmp]
+    ld e, 7
+    call MusAy
+    xor a
+    ld [wMusTrig], a
+    ld [wMusTrig + 1], a
+    ld [wMusTrig + 2], a
+    ret
+
+"""
+
+
+def music(t, n):
+    t = sub(t, n, "IF !DEF(TEST_EXIT) && !DEF(LIVETEST)", "IF DEF(DISK) || DEF(SNAMENU)")
+    t = cut(t, n, 'SECTION "musring"', 'SECTION "musvars"', 'DEF wMusRing EQUS "wMap"          ; 4 KB, aligned; free in the menu\n\n')
+    t = sub(t, n, 'SECTION "musvars", WRAMX, BANK[1]', 'SECTION "musvars", ROMX, BANK[13]')
+    t = sub(t, n, 'SECTION "music", ROMX\n', 'SECTION "music", ROMX, BANK[13]\n')
+    t = sub(t, n, "    call SndInit\n    call MusSilence\n",
+            "    di\n    call SndInit\n    ei\n    ld a, 1\n    ld [wMusOn], a\n    call MusSilence\n")
+    t = cut(t, n, "MusStopB::", "; Ring write position", """MusStopB::
+    xor a
+    ld [wMusEn], a
+    call MusSilence
+    xor a
+    ld [wMusOn], a
+    ret
+MusSilence:
+    ld e, 8
+.v:
+    xor a
+    call MusAy
+    inc e
+    ld a, e
+    cp 11
+    jr nz, .v
+    ret
+
+""")
+    t = cut(t, n, "; ---- output ---", "; ---- stream ---", AY_MUSIC_OUT)
+    t = sub(t, n, "    ld a, [hl+]\n    push af\n    ld a, l\n    ld [wMusFetch], a",
+            "    call MusPeek                    ; the stream is in another page\n    inc hl\n    push af\n    ld a, l\n    ld [wMusFetch], a")
+    return t
+
+
+PATCHES = {"hw.inc": hw, "vars.asm": vars_, "objects.asm": objects, "world.asm": world, "wpn.asm": wpn, "combat.asm": combat,
+           "hud.asm": hud, "music.asm": music}
