@@ -63,3 +63,6 @@ build/bbc/
 *_video.ssd
 *_video.gbc
 *_video.sav
+
+# CPC spike build outputs
+cpc/build/
