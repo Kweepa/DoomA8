@@ -78,6 +78,9 @@ def load(lab) -> A2:
             bank, off = mem._lc_cell(at + i)
             bank[off] = b
 
+    for i, b in enumerate(read("store2.bin")):  # auxiliary language card from $D000
+        bank, off = (mem.lc[1][0], i) if i < 0x1000 else (mem.lc[1][2], i - 0x1000)
+        bank[off] = b
     poke_lc(lab["THUNK_BASE"], read("thunks.bin"))
     poke_lc(lab["ENEMY_DATA_BASE"], read("edata.bin"))
     a2.cpu.pc = lab["start"]
@@ -122,6 +125,10 @@ def boot_disk(lab) -> A2:
                 want = (OUT / f"{name}.bin").read_bytes()
                 if bytes(bank[lab[seg]:lab[seg] + len(want)]) != want:
                     sys.exit(f"booted, but {name}.bin is not intact in memory")
+            want = (OUT / "store2.bin").read_bytes()
+            card = bytes(mem.lc[1][0]) + bytes(mem.lc[1][2])  # $D000, then $E000 up
+            if card[:len(want)] != want:
+                sys.exit("booted, but store2.bin is not intact in the auxiliary language card")
             print(f"booted: {reads} sectors read, segments intact")
             mem.pc = lambda: cpu.pc
             mem.checking = True

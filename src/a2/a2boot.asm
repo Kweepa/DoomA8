@@ -92,7 +92,7 @@ main
 
 next_chunk
 	ldx chunk
-	lda chunks,x			; bank: 0 main, 1 auxiliary, 2 language card; $ff end
+	lda chunks,x			; bank: 0 main, 1 aux, 2 card, 3 aux card; $ff end
 	bmi done
 	lda chunks+1,x
 	sta dst+1
@@ -113,6 +113,8 @@ next_page
 	sta src
 	ldx chunk
 	lda chunks,x
+	cmp #3
+	beq aux_card
 	cmp #1
 	bne +
 	sta $c005			; writes to auxiliary memory (reads stay main)
@@ -122,6 +124,7 @@ next_page
 	iny
 	bne -
 	sta $c004
+page_done
 	inc page
 	inc dst+1
 	dec count
@@ -154,6 +157,22 @@ done
 	cpx #$f0
 	bne -
 	jmp START
+
+; The auxiliary language card needs ALTZP, which also moves zero page and the stack:
+; copy with absolute addresses only.
+aux_card
+	lda src+1
+	sta .from+2
+	lda dst+1
+	sta .to+2
+	ldy #0
+	sta $c009
+.from	lda STAGE*256,y
+.to	sta $d000,y
+	iny
+	bne .from
+	sta $c008
+	beq page_done
 
 ; Step to the next track and stage its 16 sectors, four apart so the ROM's decoding
 ; does not cost a revolution each.

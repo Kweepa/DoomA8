@@ -239,12 +239,6 @@ LoadLevel
 	sta reloc_base+1
 	jsr bind_map
 	bcs .ll_fail
-!if PLATFORM = PLAT_A2 {
-	; STUB: no enemy banks in the store yet (a2/README.md). Streaming a room
-	; with enemies would fail to load and hang.
-	lda #0
-	sta map_nenemies
-}
 	lda map_base
 	sta heap_top
 	lda map_base+1

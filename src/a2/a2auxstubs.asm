@@ -24,6 +24,7 @@ bbc_cheat_kc_dig	!text "123456789"
 ; LoadPrg: X/Y = 0-terminated name, load_dest = destination. C = 0 ok / 1 not found.
 ; The store at STORE_BASE: entry count, then 14-byte entries (8-byte 0-padded name,
 ; flags, 0, address, length), the shared level prefix's address and length first.
+; Files at $D000 up are in the auxiliary language card (bank 1).
 ; Flag bit 0: copy the prefix in front (maps). Runs on the aux side, so the store
 ; reads directly and the heap (language card) writes directly.
 STORE_PREFIX	= STORE_BASE		; address, length
@@ -98,7 +99,9 @@ LoadPrg
 	lda .from+2
 	ora .from+3
 	beq .done
-.src	lda $ffff
+	sta $c009			; the auxiliary language card holds the rest of the store;
+.src	lda $ffff			; the switch also moves zero page and the stack, so
+	sta $c008			; nothing but this load happens with it on
 .dst	sta $ffff
 	inc .src+1
 	bne +

@@ -5,7 +5,7 @@ made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in A
 
 **State (2026-12-04): Phase 2 started.** `doomapple.dsk` boots (checked in AppleWin with the static
 first build) into E1M1. Keyboard movement and the weapon checked in
-AppleWin; joystick in the model. No HUD, enemies or sound.
+AppleWin; joystick and enemies in the model. No HUD or sound.
 
 Keys: arrows move and turn, Z / X strafe, Open-Apple or space fires, Closed-Apple turns the turn keys
 into strafe, 1-5 weapons. The keyboard reports only the last key pressed, so it cannot move and turn
@@ -21,14 +21,23 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 21,857 | 2,719 |
-| aux (game logic) | auxiliary `$2000-$5FFF` | 14,435 | 1,949 |
-| thunks | language card `$DF00-$E3FF` | 1,034 | 246 |
+| main | `$6000-$BFFF` | 22,023 | 2,553 |
+| aux (game logic) | auxiliary `$2000-$5FFF` | 14,441 | 1,943 |
+| thunks | language card `$DF00-$E3FF` | 1,070 | 210 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
 
-85 targets, 43 calls from main and 130 from aux go through thunks, patched in by `build_a2.py`.
-The level store (auxiliary `$6000`) holds 7 levels in 23,861 bytes: E1M7 has no room until the
-auxiliary language card is used.
+88 targets, 43 calls from main and 130 from aux go through thunks, patched in by `build_a2.py`.
+The level store holds the shared prefix, the four enemy banks and all 8 levels in two regions: auxiliary
+`$6000-$BFFF` (745 bytes free) and the auxiliary language card, `$D000-$FFFF` bank 1 (2,154 free).
+`LoadPrg` reads with ALTZP on around each load, which also serves the main-memory addresses; the boot
+loader copies the card chunk the same way. All levels and banks load intact in the model.
+
+## Enemies
+
+`build_a2.py` assembles the four banks after the game. Banks load into the heap (language card) and run
+with auxiliary memory on: auxiliary game symbols are direct, main ones (`rnd8`, `rkt_alloc`, ...) go
+through thunks. With each map and its worst room's banks, every level fits the heap (550 bytes spare on
+E1M5, over 1K elsewhere).
 
 ## Time base and input (`a2input.asm`)
 
@@ -57,11 +66,6 @@ returns through `$0801`.
 - HUD drawing, speaker effects and disk code have to fit in main's 2.7K. If they do not, the weapon art
   (about 2K) moves to aux.
 - No PAL time base.
-- No enemies: `LoadLevel` zeroes `map_nenemies` (`PLATFORM = PLAT_A2`). Without that, the first door into
-  a room with enemies hangs in `load_fail_hang` looking for `POSS`. Remove it with the banks.
-- Enemy AI banks are not built for the Apple. `build_a2.py` borrows `level_prefix.asm`,
-  `ai_game_syms.asm` and `enemy_sizes.asm` from the BBC build; AI calls into main will need thunk addresses.
-- `enemy.asm` passes pointers to its own strings to main routines. The build does not detect this.
 - Indirect and self-modified calls across the banks are not routed.
 - Hooks marked STUB in `a2stubs.asm` / `a2auxstubs.asm`.
 - The DHGR half of aux (`$2000-$3FFF`) overlaps the aux code, so the menu and the intermission cards
@@ -79,8 +83,8 @@ python tools\a2_spike.py --bbc build\a2\bbclines.json --png build\a2\spike.png
 
 ## Timing (models, not emulators)
 
-E1M1 spawn with the weapon, no HUD or sound: **about 195 ms per frame (5 fps)**. Without weapon and
-polling it was 167.6 ms; the BBC takes 106.5 ms at that view. Other views walked in the model: 65-145 ms.
+E1M1 spawn with the weapon, no HUD or sound: **about 200 ms per frame (5 fps)**. Without weapon and
+polling it was 167.6 ms; the BBC takes 106.5 ms at that view. Rooms with enemies: 115-250 ms mean.
 
 The Phase 0 figures over all eight spawns at four headings:
 

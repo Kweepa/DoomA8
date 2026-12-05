@@ -24,12 +24,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from genaisymbols import REQUIRED as AI_SYMS  # noqa: E402
 from mkdsk import write_boot_disk  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 OUT = ROOT / "build" / "a2" / "game"
 BBC = ROOT / "build" / "bbc"
+AI_OUT = OUT / "enemies"
+DOS = ["poss", "baron", "pinky", "imp"]  # genaibanks.py order
+AUX_CARD = 0xD000  # auxiliary language card, bank 1 (a2auxstubs.asm LoadPrg)
 
 # RAMRD off/on = $C002/$C003, RAMWRT off/on = $C004/$C005
 SWITCH = {"aux": (0xC003, 0xC005), "main": (0xC002, 0xC004)}
@@ -97,27 +101,32 @@ def write_data(lab: dict[str, int]) -> None:
     (OUT / "tables.bin").write_bytes(tables)
     (OUT / "edata.bin").write_bytes((ROOT / "enemydata.prg").read_bytes()[2:])
 
-    base, top = lab["STORE_BASE"], 0xC000
+    # Two regions of auxiliary memory: $6000 (directory first) and the language card.
+    base = lab["STORE_BASE"]
+    regions = [[base, 0xC000, bytearray()], [AUX_CARD, 0x10000, bytearray()]]
     prefix = (OUT / "prefix.bin").read_bytes()
-    files = [(f"E1M{i}", 1, (OUT / "maps" / f"e1m{i}.prg").read_bytes()[2:]) for i in range(1, 9)]
-    placed, left, used = [], [], 5 + len(prefix)
-    for name, flags, data in files:
-        if base + used + 14 * (len(placed) + 1) + len(data) <= top:
-            placed.append((name, flags, data))
-            used += len(data)
+    files = [(dos.upper(), 0, (AI_OUT / f"{dos}.prg").read_bytes()[2:]) for dos in DOS]
+    files += [(f"E1M{i}", 1, (OUT / "maps" / f"e1m{i}.prg").read_bytes()[2:]) for i in range(1, 9)]
+    head_len = 5 + 14 * len(files)
+    where = {}
+    # Largest first, each whole in the first region with room.
+    for name, data in sorted([("", prefix), *((f[0], f[2]) for f in files)], key=lambda f: -len(f[1])):
+        for i, (start, top, body) in enumerate(regions):
+            at = start + (head_len if i == 0 else 0) + len(body)
+            if at + len(data) <= top:
+                where[name] = at
+                body += data
+                break
         else:
-            left.append(name)
-    at = base + 5 + 14 * len(placed)
-    head = struct.pack("<HHB", at, len(prefix), len(placed))
-    body = bytearray(prefix)
-    at += len(prefix)
-    for name, flags, data in placed:
-        head += name.encode("ascii").ljust(8, b"\0") + struct.pack("<BBHH", flags, 0, at, len(data))
-        body += data
-        at += len(data)
-    (OUT / "store.bin").write_bytes(head + body)
-    print(f"store ${base:04X}: {len(head) + len(body)} bytes, {len(placed)} levels"
-          + (f"; no room yet for {' '.join(left)}" if left else ""))
+            sys.exit(f"level store full at {name or 'the prefix'} ({len(data)} bytes)")
+    head = struct.pack("<HHB", where[""], len(prefix), len(files))
+    for name, flags, data in files:
+        head += name.encode("ascii").ljust(8, b"\0") + struct.pack("<BBHH", flags, 0, where[name], len(data))
+    (OUT / "store.bin").write_bytes(head + regions[0][2])
+    (OUT / "store2.bin").write_bytes(regions[1][2])
+    free = [top - start - len(body) - (head_len if i == 0 else 0)
+            for i, (start, top, body) in enumerate(regions)]
+    print(f"store: {len(files)} files, free {free[0]} at ${base:04X}, {free[1]} in the aux language card")
 
 
 def write_disk(lab: dict[str, int]) -> None:
@@ -136,6 +145,7 @@ def write_disk(lab: dict[str, int]) -> None:
               (1, lab["sqlo"], tables),
               (1, lab["seg_aux"], read("aux.bin")),
               (1, lab["STORE_BASE"], read("store.bin")),
+              (3, AUX_CARD, read("store2.bin")),
               (0, lab["sqlo"] + 256, resident[256:]),
               (0, lab["sqlo"], resident[:256])]
     data = bytearray()
@@ -199,8 +209,11 @@ def convert_sprites() -> None:
 def assemble() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, str(ROOT / "tools" / "gena2linebodies.py")], check=True)
-    # Stand-ins until the Apple build generates its own: map prefix, AI symbols, sizes.
-    for rel in ("bbc/level_prefix.asm", "ai_game_syms.asm", "enemy_sizes.asm"):
+    # Starting values from the BBC build: the map prefix and the bank sizes are both
+    # included by the game and rewritten below.
+    for rel in ("bbc/level_prefix.asm", "enemy_sizes.asm"):
+        if (OUT / rel).is_file():
+            continue
         if not (BBC / rel).is_file():
             sys.exit(f"{BBC / rel} missing: run build-bbc.bat first")
         (OUT / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -214,6 +227,42 @@ def assemble() -> None:
     strip_a8_maps()
     convert_sprites()
     assemble_game()
+
+
+def tool(*args: str) -> None:
+    subprocess.run([sys.executable, str(ROOT / "tools" / args[0]), *args[1:]], cwd=ROOT, check=True)
+
+
+def build_ai_banks(lab: dict[str, int], in_main, thunk_from_aux) -> bool:
+    """The four enemy banks (heap, language card), called with auxiliary memory on.
+
+    Game symbols they use: auxiliary ones direct, main ones through a thunk.
+    Returns True if the bank sizes changed, so the game must be assembled again.
+    """
+    used = set()
+    for dos in DOS:
+        used |= set(re.findall(r"\w+", re.sub(r";.*", "", (SRC / f"ai_{dos}.asm").read_text())))
+    lines = ["; Generated by tools/build_a2.py: game entries for the AI banks"]
+    for name in AI_SYMS:
+        value = lab.get(name, 0)
+        if name in used:
+            if name not in lab:
+                sys.exit(f"AI banks use {name}, which the game does not define")
+            if in_main(value):
+                value = thunk_from_aux(value)
+        lines.append(f"{name}	= ${value:04x}")
+    (OUT / "ai_game_syms.asm").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    AI_OUT.mkdir(parents=True, exist_ok=True)
+    for dos in DOS:
+        run_acme(f"ai_{dos}.asm", "--vicelabels", f"enemies/ai_{dos}.lbl", "-o", f"enemies/ai_{dos}.bin",
+                 "-f", "plain")
+    link = f"${lab['AI_LINK_BASE']:04X}"
+    sizes = OUT / "enemy_sizes.asm"
+    before = sizes.read_text()
+    tool("genaimeta.py", "--in", str(AI_OUT), "--link", link)
+    tool("genaibanks.py", "--in", str(AI_OUT), "--out", str(AI_OUT), "--sizes", str(sizes))
+    tool("checkaibanks.py", "--in", str(AI_OUT), "--out", str(AI_OUT), "--link", link)
+    return sizes.read_text().split("\n", 1)[1] != before.split("\n", 1)[1]
 
 
 def labels() -> dict[str, int]:
@@ -266,6 +315,15 @@ def main() -> int:
         for sw in switches:
             code += bytes((0x8D, sw & 255, sw >> 8))
         code.append(0x60)
+    def thunk(target, here, there):
+        if target not in thunks:
+            thunks[target] = lab["THUNK_BASE"] + len(code)
+            for sw in SWITCH[there]:
+                code.extend((0x8D, sw & 255, sw >> 8))
+            back = back_to[here]
+            code.extend((0x20, target & 255, target >> 8, 0x4C, back & 255, back >> 8))
+        return thunks[target]
+
     # The listing gives physical addresses: for the !pseudopc aux segment they run on
     # from phys_aux, not from AUX_BASE.
     aux_len = segs["aux"][1] - segs["aux"][0]
@@ -281,15 +339,14 @@ def main() -> int:
         there = segment_of(target)
         if there is None or side(there) == side(here):
             continue
-        if target not in thunks:
-            thunks[target] = lab["THUNK_BASE"] + len(code)
-            for sw in SWITCH[side(there)]:
-                code += bytes((0x8D, sw & 255, sw >> 8))
-            back = back_to[side(here)]
-            code += bytes((0x20, target & 255, target >> 8, 0x4C, back & 255, back >> 8))
-        t = thunks[target]
+        t = thunk(target, side(here), side(there))
         image[off + 1], image[off + 2] = t & 255, t >> 8
         patched[side(here)] += 1
+
+    if build_ai_banks(lab, lambda a: segment_of(a) in ("lo", "main"),
+                      lambda a: thunk(a, "aux", "main")):
+        print("enemy bank sizes changed: assembling again")
+        return main()
 
     mods = sorted((a, n[4:]) for n, a in lab.items() if n.startswith("mod_"))
 
