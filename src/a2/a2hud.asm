@@ -28,6 +28,72 @@ hud_rows
 	+hud_row_addr 21
 	+hud_row_addr 17
 
+; --- side strips -------------------------------------------------------------
+; The A8's border colour: byte columns 0-5 and 34-39 beside the view go green while the
+; radsuit runs, and orange for the player's death. Both pages, written only when the colour
+; changes (about 40 ms), so not for the hurt flash: that is the paper (a2leaves.asm).
+; Columns 0 and 34 are even.
+BORD_N		= VP_COL			; byte columns a side
+BORD_RIGHT	= VP_COL + VP_BYTES
+
+bord_even	!byte $00, $aa, $2a		; black, orange, green: even byte columns
+bord_odd	!byte $00, $d5, $55
+bord_now	!byte 0
+bord_pair	!byte 0, 0
+bord_line	!byte 0
+
+; Preserves nothing.
+a2_border
+	ldx #0
+	lda pu_kind
+	beq a2_strips
+	ldx #2
+; X = colour: 0 black, 1 orange, 2 green.
+a2_strips
+	cpx bord_now
+	beq .bdone
+	stx bord_now
+	lda bord_even,x
+	sta bord_pair
+	lda bord_odd,x
+	sta bord_pair+1
+	lda #VP_LINES-1
+	sta bord_line
+.bline
+	jsr tick_poll
+	ldx bord_line
+	lda a2_row_lo,x			; first view byte of the line, page 1
+	sec
+	sbc #VP_COL
+	sta .bl1+1
+	sta .bl2+1
+	clc
+	adc #BORD_RIGHT			; no carry: line bases end at $D0
+	sta .br1+1
+	sta .br2+1
+	lda a2_row_hi,x
+	sta .bl1+2
+	sta .br1+2
+	eor #HGR_FLIP
+	sta .bl2+2
+	sta .br2+2
+	ldy #BORD_N-1
+.bcol
+	tya
+	and #1
+	tax
+	lda bord_pair,x
+.bl1	sta $ffff,y
+.br1	sta $ffff,y
+.bl2	sta $ffff,y
+.br2	sta $ffff,y
+	dey
+	bpl .bcol
+	dec bord_line
+	bpl .bline
+.bdone
+	rts
+
 hud_last	!fill HF_N, 0
 !if HUD_FRAME_MS = 1 {
 hud_fms_last	!fill HF_FMS_N, 0

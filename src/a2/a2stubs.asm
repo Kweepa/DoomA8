@@ -35,6 +35,7 @@ apply_show
 +	ldx show_buf
 	sta $c054,x
 	jsr tick_poll
+	jsr a2_border			; radsuit strips
 	jsr a2_play			; sounds queued for the frame now shown
 	jmp hud_flush			; text changed since the last frame (a2hud.asm)
 

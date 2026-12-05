@@ -134,6 +134,8 @@ spk_delay
 
 ; Player died (loader.asm death_restart): play the scream, then hold for a second.
 a2_death_wait
+	ldx #1				; orange strips: no frame is drawn to flash
+	jsr a2_strips
 	jsr a2_play
 	lda vbi_count_l
 	sta spk_t0

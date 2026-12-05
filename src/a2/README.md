@@ -20,7 +20,7 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 23,884 | 692 |
+| main | `$6000-$BFFF` | 24,017 | 559 |
 | aux (game logic) | auxiliary `$2000-$5FFF` | 14,393 | 1,991 |
 | thunks | language card `$DF00-$E3FF` | 1,094 | 186 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
@@ -79,6 +79,12 @@ card loop, at the long length.
 
 Death goes through `a2_death_wait` (scream, then 1 s): the shared wait needs an IRQ and hung here.
 
+## Damage and radsuit
+
+The hurt flash is orange paper: `clear_draw` swaps its two bytes, at no cost. There is no border colour,
+so the radsuit paints the byte columns beside the view green (`a2_strips`), and death paints them
+orange. Painting both pages takes 40-50 ms, so nothing in combat does it.
+
 ## Disk
 
 `a2boot.asm` is two sectors, running at `$0400`. It loads the memory image from track 1 on with the
@@ -87,7 +93,7 @@ returns through `$0801`.
 
 ## Not done
 
-- Disk code (quicksave) has to fit in main's 692 bytes. If it does not, the weapon art (about 2K)
+- Disk code (quicksave) has to fit in main's 559 bytes. If it does not, the weapon art (about 2K)
   moves to aux.
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
