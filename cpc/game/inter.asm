@@ -714,7 +714,7 @@ ImPadSync:
 
 ; ---- map, splats, arrow ------------------------------------------------------------------------
 
-; Zero run length coded: 0, n = n zero bytes; 0, 0 ends.
+; Zero run length coded: 0, n = n zero bytes; 0, 0 ends. Zero stands for the background.
 ImDrawMap:
     ld hl, InterMap
     ld de, OV_SCREEN + (IM_MAP_Y / 8) * MN_ROW_BYTES + IM_MAP_X
@@ -737,6 +737,7 @@ ImDrawMap:
     jr nz, .z
     jr .b
 .put:
+    xor IM_MAP_BG                   ; stored with the background colour as 0
     ld [de], a
     inc de
     dec c

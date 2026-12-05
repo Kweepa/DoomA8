@@ -1912,13 +1912,27 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* the CPC picture is shorter: centre it, so both are cut about the same middle */
+#im-preview-panel .preview-frame {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
 #im-preview-canvas {
   display: block;
   width: 100%;
-  aspect-ratio: 320 / 224;
+  aspect-ratio: 320 / 224; /* CPC preview: set by IntermissionPreviewView */
   height: auto;
   image-rendering: pixelated;
   cursor: grab;
+}
+
+/* the CPC screen's extents: lines just outside the picture, covering none of it */
+#im-preview-canvas.cpc {
+  box-sizing: content-box;
+  border-top: 1px solid #f2d36b;
+  border-bottom: 1px solid #f2d36b;
 }
 
 #im-preview-canvas:active {

@@ -50,7 +50,8 @@ controller with no timing).
 - The screen is 80 bytes a row (CRTC R1 = 40) everywhere. The HUD and intermission are mode 0 with
   the font's own 8 x 8 glyphs, a fat pixel per font pixel: 20 columns fill the width. The game view
   is the middle 56 bytes. The stats and map cards draw their text at double height, as the BBC's do;
-  the map (128 x 168) is centred under the two caption lines.
+  the map is the CPC's own `ui/intermission/cpc_map.png` (320 x 168, drawn in pixel pairs), full
+  width under the two caption lines, with the level positions in `cpc_map_nodes.txt`.
 - **Weapons are the BBC build's** (the A8 rects in `src/weapon_spr.asm`, placed as the BBC places
   them), not the GBC's art. `tools/cpc_gamedata.py` compiles each frame to Z80 code; it is copied to
   one of two resident buffers when the frame changes. Pen 15 is the weapon (every bit set, so a pixel
@@ -119,7 +120,7 @@ controller with no timing).
   relies on the CRTC taking the new address at the frame start, which the model does not simulate.
 - No weapon recoil / bob animation at VBlank rate (`WpnTick` is not ported).
 - Each level load and intermission spins the drive up again.
-- The intermission map is the BBC port's line drawing; the GBC's building overlays are not used.
+- The intermission map does not use the GBC's building overlays.
 - Disk read errors retry for ever with a red border.
 
 ---

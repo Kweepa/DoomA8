@@ -1920,13 +1920,27 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* the CPC picture is shorter: centre it, so both are cut about the same middle */
+#im-preview-panel .preview-frame {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
 #im-preview-canvas {
   display: block;
   width: 100%;
-  aspect-ratio: 320 / 224;
+  aspect-ratio: 320 / 224; /* CPC preview: set by IntermissionPreviewView */
   height: auto;
   image-rendering: pixelated;
   cursor: grab;
+}
+
+/* the CPC screen's extents: lines just outside the picture, covering none of it */
+#im-preview-canvas.cpc {
+  box-sizing: content-box;
+  border-top: 1px solid #f2d36b;
+  border-bottom: 1px solid #f2d36b;
 }
 
 #im-preview-canvas:active {
@@ -2075,6 +2089,10 @@ button:disabled {
       </div>
       <div id="im-preview-panel" class="preview-panel panel" hidden>
         <h2>Camera Preview</h2>
+        <div class="toolbar-actions ortho-tabs" role="group" aria-label="Preview screen size">
+          <button type="button" id="btn-im-bbc" class="active" title="160×224 wide pixels">BBC</button>
+          <button type="button" id="btn-im-cpc" title="160×168 wide pixels">CPC</button>
+        </div>
         <div class="preview-frame preview-3d-frame">
           <canvas id="im-preview-canvas"></canvas>
         </div>
@@ -17221,10 +17239,14 @@ class IntermissionView {
   }
 }
 
+/** Preview screen heights. The BBC picture sets the focal length; a shorter one sees less. */
+const IM_PREVIEW_H = { bbc: 224, cpc: 168 };
+
 /**
  * Live perspective preview from the positioned intermission camera.
- * Renders 160×224 wide pixels (2:1 PAR = 320×224 display), non-AA Bresenham
- * lines: red craters, green bases on black, matching the BBC game screen.
+ * Renders 160 wide pixels (2:1 PAR = 320 display) by 224 (BBC) or 168 (CPC)
+ * lines, non-AA Bresenham: red craters, green bases on black, as in the game.
+ * CPC is the BBC view with equal strips cut from the top and bottom.
  */
 class IntermissionPreviewView {
   constructor(canvas, opts) {
@@ -17232,11 +17254,8 @@ class IntermissionPreviewView {
     this.ctx = canvas.getContext("2d");
     this.opts = opts;
     this.w = 160;
-    this.h = 224;
-    this.canvas.width = this.w;
-    this.canvas.height = this.h;
-    this.img = this.ctx.createImageData(this.w, this.h);
     this.drag = null;
+    this.setMachine("bbc");
 
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -17273,6 +17292,17 @@ class IntermissionPreviewView {
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointerleave", end);
+  }
+
+  /** "bbc" or "cpc". Resizes the picture; call draw() after. */
+  setMachine(machine) {
+    this.machine = IM_PREVIEW_H[machine] ? machine : "bbc";
+    this.h = IM_PREVIEW_H[this.machine];
+    this.canvas.width = this.w;
+    this.canvas.height = this.h;
+    this.canvas.style.aspectRatio = `${this.w * 2} / ${this.h}`;
+    this.canvas.classList.toggle("cpc", this.machine === "cpc");
+    this.img = this.ctx.createImageData(this.w, this.h);
   }
 
   #plotLine(data, x0, y0, x1, y1, r, g, b) {
@@ -17363,8 +17393,8 @@ class IntermissionPreviewView {
     }
 
     const cam = im.layout.camera;
-    // 160x224 wide pixels (2:1 PAR = 320x224 display): horizontal focal is half vertical focal.
-    const fy = imFocalForFov(cam.fov, h);
+    // Wide pixels (2:1 PAR): horizontal focal is half vertical focal. Same focal on both machines.
+    const fy = imFocalForFov(cam.fov, IM_PREVIEW_H.bbc);
     const fx = fy * 0.5;
     const NEAR_Z = 0.15;
     const { forward, right, up } = lookVectors(cam.yaw, cam.pitch);
@@ -21258,6 +21288,34 @@ const imPreviewView = new IntermissionPreviewView(document.getElementById("im-pr
     renderInspector();
   },
 });
+
+const IM_PREVIEW_MACHINE_KEY = "quake64.imPreviewMachine";
+
+/** Intermission camera preview screen: "bbc" (224 lines) or "cpc" (168). */
+function setImPreviewMachine(machine) {
+  imPreviewView.setMachine(machine);
+  for (const m of ["bbc", "cpc"]) {
+    document.getElementById(`btn-im-${m}`).classList.toggle("active", m === imPreviewView.machine);
+  }
+  document.getElementById("im-preview-hint").textContent =
+    `Drag to aim · 160×${imPreviewView.h} wide px (${imPreviewView.machine.toUpperCase()})`;
+  try {
+    localStorage.setItem(IM_PREVIEW_MACHINE_KEY, imPreviewView.machine);
+  } catch {
+    /* storage unavailable */
+  }
+}
+for (const m of ["bbc", "cpc"]) {
+  document.getElementById(`btn-im-${m}`).addEventListener("click", () => {
+    setImPreviewMachine(m);
+    imPreviewView.draw();
+  });
+}
+try {
+  setImPreviewMachine(localStorage.getItem(IM_PREVIEW_MACHINE_KEY));
+} catch {
+  setImPreviewMachine("bbc");
+}
 
 const fontView = new FontView({
   left: document.getElementById("font-left"),

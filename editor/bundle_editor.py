@@ -218,6 +218,10 @@ def main() -> None:
 {pistol_img}      </div>
       <div id="im-preview-panel" class="preview-panel panel" hidden>
         <h2>Camera Preview</h2>
+        <div class="toolbar-actions ortho-tabs" role="group" aria-label="Preview screen size">
+          <button type="button" id="btn-im-bbc" class="active" title="160×224 wide pixels">BBC</button>
+          <button type="button" id="btn-im-cpc" title="160×168 wide pixels">CPC</button>
+        </div>
         <div class="preview-frame preview-3d-frame">
           <canvas id="im-preview-canvas"></canvas>
         </div>

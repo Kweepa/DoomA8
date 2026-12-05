@@ -1753,10 +1753,14 @@ export class IntermissionView {
   }
 }
 
+/** Preview screen heights. The BBC picture sets the focal length; a shorter one sees less. */
+const IM_PREVIEW_H = { bbc: 224, cpc: 168 };
+
 /**
  * Live perspective preview from the positioned intermission camera.
- * Renders 160×224 wide pixels (2:1 PAR = 320×224 display), non-AA Bresenham
- * lines: red craters, green bases on black, matching the BBC game screen.
+ * Renders 160 wide pixels (2:1 PAR = 320 display) by 224 (BBC) or 168 (CPC)
+ * lines, non-AA Bresenham: red craters, green bases on black, as in the game.
+ * CPC is the BBC view with equal strips cut from the top and bottom.
  */
 export class IntermissionPreviewView {
   constructor(canvas, opts) {
@@ -1764,11 +1768,8 @@ export class IntermissionPreviewView {
     this.ctx = canvas.getContext("2d");
     this.opts = opts;
     this.w = 160;
-    this.h = 224;
-    this.canvas.width = this.w;
-    this.canvas.height = this.h;
-    this.img = this.ctx.createImageData(this.w, this.h);
     this.drag = null;
+    this.setMachine("bbc");
 
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -1805,6 +1806,17 @@ export class IntermissionPreviewView {
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointerleave", end);
+  }
+
+  /** "bbc" or "cpc". Resizes the picture; call draw() after. */
+  setMachine(machine) {
+    this.machine = IM_PREVIEW_H[machine] ? machine : "bbc";
+    this.h = IM_PREVIEW_H[this.machine];
+    this.canvas.width = this.w;
+    this.canvas.height = this.h;
+    this.canvas.style.aspectRatio = `${this.w * 2} / ${this.h}`;
+    this.canvas.classList.toggle("cpc", this.machine === "cpc");
+    this.img = this.ctx.createImageData(this.w, this.h);
   }
 
   #plotLine(data, x0, y0, x1, y1, r, g, b) {
@@ -1895,8 +1907,8 @@ export class IntermissionPreviewView {
     }
 
     const cam = im.layout.camera;
-    // 160x224 wide pixels (2:1 PAR = 320x224 display): horizontal focal is half vertical focal.
-    const fy = imFocalForFov(cam.fov, h);
+    // Wide pixels (2:1 PAR): horizontal focal is half vertical focal. Same focal on both machines.
+    const fy = imFocalForFov(cam.fov, IM_PREVIEW_H.bbc);
     const fx = fy * 0.5;
     const NEAR_Z = 0.15;
     const { forward, right, up } = lookVectors(cam.yaw, cam.pitch);

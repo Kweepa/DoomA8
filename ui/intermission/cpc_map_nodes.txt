@@ -1,0 +1,11 @@
+# Level nodes on cpc_map.png, E1M1..E1M8, one "x y" per line, in the PNG's own pixel coordinates
+# (320x168). The splat is centred on the node; the "you are here" arrow's tip (bottom corner) is on it.
+# Started as bbc_map_nodes.txt moved 28 lines up.
+206 145
+157 111
+66 99
+229 80
+133 56
+171 26
+84 19
+136 6

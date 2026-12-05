@@ -720,6 +720,34 @@ const imPreviewView = new IntermissionPreviewView(document.getElementById("im-pr
   },
 });
 
+const IM_PREVIEW_MACHINE_KEY = "quake64.imPreviewMachine";
+
+/** Intermission camera preview screen: "bbc" (224 lines) or "cpc" (168). */
+function setImPreviewMachine(machine) {
+  imPreviewView.setMachine(machine);
+  for (const m of ["bbc", "cpc"]) {
+    document.getElementById(`btn-im-${m}`).classList.toggle("active", m === imPreviewView.machine);
+  }
+  document.getElementById("im-preview-hint").textContent =
+    `Drag to aim · 160×${imPreviewView.h} wide px (${imPreviewView.machine.toUpperCase()})`;
+  try {
+    localStorage.setItem(IM_PREVIEW_MACHINE_KEY, imPreviewView.machine);
+  } catch {
+    /* storage unavailable */
+  }
+}
+for (const m of ["bbc", "cpc"]) {
+  document.getElementById(`btn-im-${m}`).addEventListener("click", () => {
+    setImPreviewMachine(m);
+    imPreviewView.draw();
+  });
+}
+try {
+  setImPreviewMachine(localStorage.getItem(IM_PREVIEW_MACHINE_KEY));
+} catch {
+  setImPreviewMachine("bbc");
+}
+
 const fontView = new FontView({
   left: document.getElementById("font-left"),
   panel: document.getElementById("font-panel"),
