@@ -4,7 +4,7 @@
 !zone hud
 
 init_hud
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	lda #0					; level stats restart with the level (not with every room stream)
 	sta st_secrets
 	sta st_ms_l
@@ -158,7 +158,7 @@ init_hud
 
 
 }
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr face_init
 }
 	jmp hud_keys

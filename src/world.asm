@@ -504,6 +504,9 @@ floor_below_y
 
 ; ------------------------------------------------------------------
 update_floor
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda pl_on_elev
 	sta obj_i			; prior elev (rider), before clear
 	lda #$ff
@@ -1962,7 +1965,7 @@ fire_switch
 	beq .fs_trig
 	cmp #SW_DEST_END
 	bne .fs_rts
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	lda #SOUND_DOROPN		; as the GBC: the end switch is not silent
 	jsr play_sound
 }
@@ -2003,6 +2006,9 @@ set_pickup_hold
 
 ; Walk-over things: grant if not full / not already owned
 try_thing_pickup
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda pickup_ms_l
 	ora pickup_ms_h
 	beq .tth_go
@@ -2659,7 +2665,7 @@ update_triggers
 	pha
 	tya
 	pha
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr bbc_trig_enter
 } else {
 	jsr trig_enter

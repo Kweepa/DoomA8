@@ -203,8 +203,14 @@ umul8b
 }
 
 smul16_a
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	+smul16_body sg_a, pa_s1l, pa_s1h, pa_s2l, pa_s2h
 smul16_b
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	+smul16_body sg_b, pb_s1l, pb_s1h, pb_s2l, pb_s2h
 
 ; Unsigned A*Y → prod_l:prod_h. sq[a+b] - sq[|a-b|], tables (i*i)/4.
@@ -311,6 +317,9 @@ lerpdv
 
 ; ASR n/d only until each fits signed 8-bit (keep y 16-bit)
 scale_nd
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda #8
 	sta mul_a
 .snd
@@ -359,6 +368,9 @@ scale_nd
 ; Needs |n| <= |d| (interpolation fraction in 0..1; larger n gives y*255/256).
 ; Signed, no ±127 clamp. Does not touch rot*.
 lerp16
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda #0
 	sta mul_sign
 	lda yhi

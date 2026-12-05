@@ -265,6 +265,9 @@ box_pack_edges
 
 ; Visible edge list → corner mask + mesh_nwork (1–8 for crates)
 box_build_vert_mask
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda #0
 	sta mesh_vmask
 	ldx #0
@@ -433,6 +436,9 @@ box_xz_cheby
 ; furthest along N). |d|·|N| via set A (Nx) / set B (Nz): 8x8 products, halved,
 ; mixed signs compare magnitudes instead of negating. Clobbers sets A/B.
 plane_pvert
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda rot0
 	jsr mulset_a
 	lda rot1
@@ -646,6 +652,9 @@ fill_door_slot
 	tay
 ; Y = slot. rot1 = U/VY scale (0 for items). Fills mesh tables, rot0 = slot.
 fill_item_slot
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda item_nv,y
 	sta mesh_nv
 	lda item_ne,y

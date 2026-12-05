@@ -9,23 +9,30 @@
 
 PLAT_A8		= 1
 PLAT_BBC	= 2
+PLAT_A2		= 3
 !ifndef PLATFORM { PLATFORM = PLAT_A8 }
-!if PLATFORM = PLAT_BBC { !source "bbc/bbcmem.asm" }
+!if PLATFORM = PLAT_BBC {
+LOW_OFF = 0
+!source "bbc/bbcmem.asm" }
+!if PLATFORM = PLAT_A2 { !source "a2/a2mem.asm" }
+; Added to every fixed address in $0400-$0CFF: the Apple II keeps that block in its
+; language card (a2mem.asm). 0 elsewhere.
+!ifndef LOW_OFF { LOW_OFF = 0 }
 
 LOADER_BASE	= $0801
 !if PLATFORM = PLAT_A8 {
 LOCODE_BASE	= $0900			; MENU overlay, then game
 }
 ; $08F6 is video_ms (menu). $08F7-$08F8 are near_box_xz scratch during play.
-RB_CELL		= $08F5
-video_ms	= $08F6			; PAL 20 / NTSC 17, written by a8_music_start
-nb_hi		= $08F7			; exclusive max of the axis under test
-nb_lim		= $08F8			; Chebyshev range passed in A
-REBOOT_STUB	= $08F9			; 3-byte JMP reboot_game (installed at start)
-level_num	= $08FC			; 1..8 -> e1m1..e1m8
-effects_vol	= $08FD			; menu SFX level 0..15
-game_complete	= $08FE
-difficulty	= $08FF			; menu skill 0..2 (too young / hurt me / ultra-violence)
+RB_CELL		= $08F5 + LOW_OFF
+video_ms	= $08F6 + LOW_OFF			; PAL 20 / NTSC 17, written by a8_music_start
+nb_hi		= $08F7 + LOW_OFF			; exclusive max of the axis under test
+nb_lim		= $08F8 + LOW_OFF			; Chebyshev range passed in A
+REBOOT_STUB	= $08F9 + LOW_OFF			; 3-byte JMP reboot_game (installed at start)
+level_num	= $08FC + LOW_OFF			; 1..8 -> e1m1..e1m8
+effects_vol	= $08FD + LOW_OFF			; menu SFX level 0..15
+game_complete	= $08FE + LOW_OFF
+difficulty	= $08FF + LOW_OFF			; menu skill 0..2 (too young / hurt me / ultra-violence)
 ; Mouse on/off. Not $38 — GAME uses that for dt_ms.
 ; init_irq / LoadLevel must not clear it. BBC: page 1 (bbcmem.asm).
 !if PLATFORM = PLAT_A8 {
@@ -57,7 +64,7 @@ VIEW_ROW	= 9			; HUD occupies rows 0–8
 VIEW_W		= 24
 VIEW_H		= 16
 VIEW_OFF	= VIEW_ROW * 40 + VIEW_COL
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 SCREEN_CX	= 96			; 192px viewport centre
 SCREEN_XMAX	= 192
 SCREEN_CY	= 63			; screen y = SCREEN_CY - oy
@@ -126,7 +133,7 @@ HUD_OFF4	= HUD_ROW4 * 40 + HUD_COL
 !if PLATFORM = PLAT_A8 {
 HUD_TITLE_COL	= 17			; (40 - len "DoomA8") / 2
 }
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 ; BBC stat rows 27-29, cols 18-21 (32x24 px, centred) left clear for a face:
 ;  27      {000 health [FACE] armour  ]
 ;  28      |000        [FACE]        \
@@ -195,7 +202,7 @@ MAP_SMC_BASE	= $0200
 ; Play BSS: default VIC matrix / leftover boot. VIC matrix in play is $C000.
 ; map_bss.asm occupies $0400–$0523. $08F6 video_ms, $08F9–$08FF reboot stub + selectors.
 ENEMY_PTR_N	= 4			; must == ENEMY_NTYPES (doom64.asm asserts)
-enemy_gx_lo	= $0524
+enemy_gx_lo	= $0524 + LOW_OFF
 enemy_gx_hi	= enemy_gx_lo + ENEMY_PTR_N
 enemy_gy_lo	= enemy_gx_hi + ENEMY_PTR_N
 enemy_gy_hi	= enemy_gy_lo + ENEMY_PTR_N
@@ -218,7 +225,7 @@ play_bss_free	= enter_wait_h + 1		; up to a8_pal_hue
 ; Menu set_video_ms writes this while the boot loader ($0480–boot_end) is still
 ; live. Fixed above that image, below skip_n. GAME loads at $0900 and leaves it.
 ; NTSC never reads it.
-a8_pal_hue	= $06d5				; 16: NTSC hue → PAL high nibble, lum 0
+a8_pal_hue	= $06d5 + LOW_OFF				; 16: NTSC hue → PAL high nibble, lum 0
 a8_hue_lo	= a8_pal_hue + 16		; a8_to_pal luminance scratch
 !if  play_bss_free > a8_pal_hue {
 	!error "play BSS overlaps the PAL hue table"
@@ -233,21 +240,21 @@ CUE_SHOOT	= 3			; clip-timed
 CUE_DEATH	= 4			; generic: kill_enemy
 CUE_N		= 5
 CUE_NONE	= $ff			; $00 is a real sound
-ENEMY_DATA_BASE	= $0701			; boot-loaded enemy_data_blob.asm
-!if  ENEMY_DATA_BASE != $0701 {
+ENEMY_DATA_BASE	= $0701 + LOW_OFF			; boot-loaded enemy_data_blob.asm
+!if  ENEMY_DATA_BASE != $0701 + LOW_OFF {
 	!error "tools/genenemies.py ENEMY_DATA_BASE must be $0701"
 }
 !if  a8_hue_lo >= ENEMY_DATA_BASE {
 	!error "PAL hue table overlaps enemy data"
 }
 ; Boot skip_n is $06F0. The reboot stub uses $06F0–$06F3 while loading GAME.
-!if  a8_hue_lo >= $06f0 {
+!if  a8_hue_lo >= $06f0 + LOW_OFF {
 	!error "PAL hue table hits boot scratch"
 }
 ; Pose prefix copied into one of two resident rows. Offsets match genenemies.py.
 META_STAND_START	= 0
 META_ROW		= 34
-AI_ENTRY_LO	= $0850			; streamed AI entry pointer per enemy type
+AI_ENTRY_LO	= $0850 + LOW_OFF			; streamed AI entry pointer per enemy type
 AI_ENTRY_HI	= AI_ENTRY_LO + ENEMY_PTR_N
 ENEMY_DATA_LIMIT	= AI_ENTRY_LO
 AI_BANK_LO	= AI_ENTRY_HI + ENEMY_PTR_N	; base of complete fused bank per type
@@ -424,7 +431,7 @@ frame_t0	= $CB60 + A8_OFF			; 4-byte CIA2 cascade snapshot
 frame_cy	= $CB64 + A8_OFF
 casc_now	= $CB68 + A8_OFF
 
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 FOCAL		= 100
 LOG_FOCAL	= 213			; round(32*log2(100))
 }
@@ -444,7 +451,7 @@ KEY_I		= 16
 KEY_J		= 32
 KEY_L		= 128
 PERSP_MAX	= 127
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 CLIP_XMIN	= -96			; signed offset: x 0..191
 CLIP_XMAX	= 95
 CLIP_YMIN	= -64			; y 0..127
@@ -506,6 +513,16 @@ VID_BSS_END	= vid_wake + ENEMY_MAX
 !if  VID_BSS_END > a8_pal_hue {
 	!error "video BSS overlaps the PAL hue table"
 }
+; A8 low RAM holes. Sound data is copied into them at start (doom64.asm), so it is not
+; heap: LOW1 up to a8_pal_hue, LOW2 after the knockback BSS up to AI_ENTRY_LO.
+!if PLATFORM = PLAT_A8 {
+KB_BSS		= $074C			; first byte past enemy_data_blob.asm
+!source "kb_bss.asm"
+LOW1_BASE	= VID_BSS_END
+LOW1_END	= a8_pal_hue
+LOW2_BASE	= KB_BSS + KB_BSS_N
+LOW2_END	= AI_ENTRY_LO
+}
 ENEMY_DETECT	= 32		; Chebyshev XZ wake distance
 ENEMY_STEP_MS	= 200		; approach cell cadence (dt acc + remainder)
 ENEMY_STEP_JIT	= $7f		; approach entry step phase mask, < ENEMY_STEP_MS
@@ -516,7 +533,7 @@ GRUNT_ATK_MS	= DOOM_ATK_MS	; possessed post-shot pause. Sight delay is the 0–1
 IMP_ATK_MS	= 2500		; imp post-attack pause; sight and pain leave the timer at 0. ~4 s between throws with the clip tail
 DEMON_MELEE_R	= 4		; claw Chebyshev
 PUNCH_HIT_R		= 3			; XZ chebyshev radius for fist / chainsaw
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 SHOT_FAN_X	= 12			; |sx − SCREEN_CX| ≤ this for a shotgun switch hit (not the pellet fan)
 }
 SHOT_PELLETS	= 7			; pellets per shot
@@ -527,7 +544,7 @@ SHOT_DMG_BASE	= 1			; + roll 1..8 → 3..10
 SHOT_Z_MAX	= 32			; view-Z high max range
 SHOT_MID_H	= 3			; mid-body Y above feet (≈ ENEMY_CULL_H/2)
 BARREL_PREF_Z	= 2			; pistol/chaingun: barrel wins unless enemy is > this CAM_ZH nearer
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 CHAIN_HIT_X	= 6			; |sx − SCREEN_CX| ≤ this (pixels)
 PISTOL_HIT_X	= 12			; SquareDoom aim cols 18..22 on a 40-col view
 }
@@ -535,7 +552,7 @@ PISTOL_DMG_MAX	= 16			; (rnd >> 4) + 1
 PISTOL_FIRE_MS	= 600			; 30 ticks × 20 ms
 
 ITEM_CULL_Y	= 2			; AABB |y| vs Chebyshev XZ + pad
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 FOV_HALF	= 31			; yaw ticks ≈ atan(SCREEN_CX/FOCAL)
 }
 
@@ -705,7 +722,7 @@ RKT_WRIST_L		= 5			; skeleton "Wrist L"
 RKT_WRIST_R		= 7			; skeleton "Wrist R"
 RKT_R			= $60			; screen-triangle half-extent 0.375
 RKT_VEL_ASR		= 5			; tip = view-vel >> 5
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 VIEW_SPR_X0	= 24 + VIEW_COL * 8	; 88 — viewport (0,0) → VIC
 VIEW_SPR_Y0	= 50 + VIEW_ROW * 8	; 122
 }

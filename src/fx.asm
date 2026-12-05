@@ -223,7 +223,7 @@ draw_explosion
 	jsr fx_clip_y
 	bcc .de_n
 	sta y0
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr fx_dot_red			; red, rows y and y^1
 } else {
 	jsr plot_pixel
@@ -238,7 +238,7 @@ draw_explosion
 .de_rts
 	rts
 
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 ; Red dot two rows tall: (x0, y0) then (x0, y0^1). y^1 stays inside the clip
 ; (SCREEN_YMAX even). Wrapper lives here: LO has no room for a merged plot_red.
 fx_dot_red

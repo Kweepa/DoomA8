@@ -11,3 +11,5 @@ REM BBC Master 128 build (run-bbc.bat): BeebEm exe.
 set BEEBEM=C:\app\BeebEm\BeebEm.exe
 REM Amstrad CPC build (run-cpc.bat): WinAPE exe.
 set WINAPE=C:\app\WinApe\WinApe.exe
+REM Apple IIe tests (run-a2-colour.bat): AppleWin exe.
+set APPLEWIN=C:\app\AppleWin\AppleWin.exe

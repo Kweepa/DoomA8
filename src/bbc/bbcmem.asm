@@ -51,77 +51,7 @@ HUD_TITLE_COL	= 16
 HUD_SCR		= $0900			; 280 B text matrix
 SOUND_TABLE	= $0A80			; SOUND_COUNT words
 
-; Enemy knockback / damage source (enemy.asm, BBC only). $0A20-$0A7F is free.
-; kb_dp[ENEMY_MAX = 24]: push direction octant << 5 | pending push 0..31.
-KB_BSS		= $0A20
-kb_dp		= KB_BSS
-kb_acc_l	= KB_BSS + 24		; push tick accumulator ms
-kb_acc_h	= KB_BSS + 25
-kb_any		= KB_BSS + 26		; 1 = some enemy has a pending push
-kb_tmp		= KB_BSS + 27
-dmg_mode	= KB_BSS + 28		; bit0 push this damage, bit7 source is dmg_sx/dmg_sz (else the player)
-dmg_sx		= KB_BSS + 29		; damage source (int world X/Z), set per damage_enemy call
-dmg_sz		= KB_BSS + 30
-; Level stats (bbcstats.asm): reset by init_rockets on every level load.
-st_secrets	= KB_BSS + 31		; secret triggers entered
-st_ms_l		= KB_BSS + 32		; level time: ms within the second
-st_ms_h		= KB_BSS + 33
-st_tl		= KB_BSS + 34		; level time: seconds
-st_th		= KB_BSS + 35
-; Scratch for rocket.asm rkt_circle and bbcstats.asm (low RAM, keeps the heap).
-gc_cx	= KB_BSS + 36
-gc_cxh	= KB_BSS + 37
-gc_cy	= KB_BSS + 38
-gc_cyh	= KB_BSS + 39
-gc_ix	= KB_BSS + 40
-gc_iy	= KB_BSS + 41
-gc_dl	= KB_BSS + 42
-gc_dh	= KB_BSS + 43
-gc_tl	= KB_BSS + 44
-gc_th	= KB_BSS + 45
-gc_dx	= KB_BSS + 46
-gc_dy	= KB_BSS + 47
-gc_xal	= KB_BSS + 48
-gc_xah	= KB_BSS + 49
-gc_xbl	= KB_BSS + 50
-gc_xbh	= KB_BSS + 51
-gc_yal	= KB_BSS + 52
-gc_yah	= KB_BSS + 53
-gc_ybl	= KB_BSS + 54
-gc_ybh	= KB_BSS + 55
-st_k	= KB_BSS + 56
-st_i	= KB_BSS + 57
-st_it	= KB_BSS + 58
-st_st	= KB_BSS + 59
-st_a	= KB_BSS + 60
-st_b	= KB_BSS + 61
-st_hi	= KB_BSS + 62
-st_col	= KB_BSS + 63
-st_sy	= KB_BSS + 64
-mc_on	= KB_BSS + 65
-mc_t	= KB_BSS + 66
-st_pk	= KB_BSS + 67
-st_pi	= KB_BSS + 68
-st_ps	= KB_BSS + 69
-st_cur	= KB_BSS + 70
-st_tg	= KB_BSS + 71
-st_n	= KB_BSS + 72
-st_row	= KB_BSS + 73
-st_skip	= KB_BSS + 74
-st_tc	= KB_BSS + 75		; time / par shown (16-bit each)
-st_tt	= KB_BSS + 79		; time / par targets
-st_crow	= KB_BSS + 83
-st_lc	= KB_BSS + 84
-sgl_c	= KB_BSS + 85
-sgl_x	= KB_BSS + 86
-sgl_y	= KB_BSS + 87
-sgl_h	= KB_BSS + 88
-sgl_t	= KB_BSS + 89
-sgl_g	= KB_BSS + 90
-sgl_n	= KB_BSS + 91
-sgl_o	= KB_BSS + 92
-sgl_bl	= KB_BSS + 93		; target buffer base (BUF_A / BUF_B)
-sgl_bh	= KB_BSS + 94
+!source "gameplay_bss.asm"
 
 ; HAZEL $C000-$CD3F: same relative layout as the A8 tables.
 sqlo		= $C000

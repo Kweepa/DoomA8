@@ -214,6 +214,9 @@ blit_scan
 !if PLATFORM = PLAT_BBC {
 !source "bbc/bbcblit.asm"
 } else {
+!if PLATFORM = PLAT_A2 {
+!source "a2/a2blit.asm"
+} else {
 	lda #0
 	sta dst_ptr+1
 	lda stamp_y
@@ -273,6 +276,7 @@ blit_scan
 	cpy stamp_w
 	bne -
 	rts
+}
 }
 
 ; A = VIC x, X = msb flag (nonzero → +256)

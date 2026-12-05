@@ -18,8 +18,12 @@ SND_HDR		= 3			; N, AD|voice, priority before the tick bytes
 sound_table	= SOUND_TABLE
 
 ; Per-channel queue (abs — RAM). Index $ff = idle.
+!if PLATFORM = PLAT_A2 {
+sfx_index	= $0b80 + LOW_OFF		; 3: loader.asm (aux side) reads it too
+} else {
 sfx_index
 	!byte $ff, $ff, $ff
+}
 sfx_priority
 	!byte 0, 0, 0
 sfx_count

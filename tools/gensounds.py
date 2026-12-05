@@ -64,6 +64,11 @@ SID_PHI2_NTSC = 1022727.0
 PC_TIMER = 1193181
 POKEY_64K_NTSC = 63921.0
 
+# A8 keeps part of this data out of the heap, in two low RAM holes (doom64.asm):
+# VID_BSS_END..a8_pal_hue and the bytes after the knockback BSS up to AI_ENTRY_LO.
+# The asm checks both, so a hole that shrinks fails the build.
+A8_LOW_HOLES = (231, 229)
+
 
 def emit_bytes(arr: list[int], per_line: int = 16) -> str:
     lines = []
@@ -111,6 +116,30 @@ def stream_freq(pc_byte: int) -> int:
     return n if n else 1
 
 
+def pack_low(sizes: dict[str, int]) -> tuple[list[list[str]], list[str]]:
+    """Largest first into the first hole with room. (per-hole names, left over)."""
+    free = list(A8_LOW_HOLES)
+    holes: list[list[str]] = [[] for _ in free]
+    left: list[str] = []
+    for name in sorted(sizes, key=lambda k: -sizes[k]):
+        for i, room in enumerate(free):
+            if sizes[name] <= room:
+                free[i] -= sizes[name]
+                holes[i].append(name)
+                break
+        else:
+            left.append(name)
+    return holes, left
+
+
+def macro(name: str, lines: list[str]) -> str:
+    return "!macro " + name + " {\n" + "".join(ln + "\n" for ln in lines) + "}\n"
+
+
+def calls(names: list[str]) -> list[str]:
+    return ["\t+" + n for n in names]
+
+
 def main() -> None:
     seen: set[str] = set()
     equates: list[str] = []
@@ -143,9 +172,17 @@ def main() -> None:
         res_words.append(label)
         ids[name] = i
 
-    blocks = [
-        "\n".join(labels) + "\n" + emit_bytes(body) for labels, body in block_order
-    ]
+    # One macro per block, so each platform can place it.
+    blocks: list[str] = []
+    sizes: dict[str, int] = {}
+    for labels, body in block_order:
+        name = "pcd_" + labels[0][3:]
+        blocks.append(macro(name, ["\n".join(labels), emit_bytes(body)]))
+        sizes[name] = len(body)
+    order = list(sizes)
+    blocks.append(macro("pcd_words", ["sound_res_words", *[f"\t!word {w}" for w in res_words]]))
+    sizes["pcd_words"] = 2 * len(res_words)
+    holes, left = pack_low(sizes)
 
     if total > PAYLOAD_MAX:
         raise SystemExit(f"resident sound payload {total} bytes > {PAYLOAD_MAX}")
@@ -173,13 +210,17 @@ def main() -> None:
         + f"SOUND_RESIDENT_N\t= {n}\n"
         + "!if SOUND_COUNT * 2 > SOUND_TABLE_MAX {\n\t!error \"sound_table does not fit its BSS window\"\n}\n"
         + "\n"
+        + f"; resident sound payload {total} bytes. sound_res_words is copied into\n"
+        + "; sound_table[0..SOUND_RESIDENT_N-1] by play_sound_init.\n"
         + "\n".join(blocks)
-        + "\n\n"
-        + f"; resident sound payload {total} bytes\n"
-        + "; copied into sound_table[0..SOUND_RESIDENT_N-1] by play_sound_init\n"
-        + "sound_res_words\n"
-        + "\n".join(f"\t!word {w}" for w in res_words)
-        + "\n"
+        + "\n; A8: the two low RAM holes (doom64.asm carries and copies them).\n"
+        + macro("pc_low1", calls(holes[0]))
+        + macro("pc_low2", calls(holes[1]))
+        + "\n!if PLATFORM = PLAT_A8 {\n"
+        + "".join(ln + "\n" for ln in calls(left))
+        + "} else {\n"
+        + "".join(ln + "\n" for ln in calls(order + ["pcd_words"]))
+        + "}\n"
     )
     OUT.write_text(asm, encoding="utf-8", newline="\n")
     ENEMY_DIR.mkdir(parents=True, exist_ok=True)

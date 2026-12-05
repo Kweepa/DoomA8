@@ -17,6 +17,9 @@ cs_need_dx = en_dx
 cs_need_dz = en_dz
 
 enemies_update
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	; tick anim accumulator → advance frames / one-shot transitions
 	clc
 	lda anim_acc_l
@@ -214,15 +217,14 @@ eu_next
 .eu_done
 	lda #0
 	sta gunshot_wake
-!if PLATFORM = PLAT_BBC {
 	jmp enemy_push_tick
-} else {
-	rts
-}
 
 ; ------------------------------------------------------------------
 ; Advance one anim frame for all non-gone enemies; handle one-shot ends.
 enemy_anim_step
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda doom_anim_ph
 	eor #1
 	sta doom_anim_ph
@@ -1537,9 +1539,7 @@ damage_enemy
 	bcc .de_hp
 	jmp .de_rts
 .de_hp
-!if PLATFORM = PLAT_BBC {
 	jsr kb_hit
-}
 	lda en_hp,x
 	sec
 	sbc hit_dmg
@@ -1574,14 +1574,11 @@ damage_enemy
 	lda #CUE_WINCE
 	jmp enemy_play_cue
 .de_kill
-!if PLATFORM = PLAT_BBC {
 	jsr kb_face
-}
 	jmp kill_enemy
 .de_rts
 	rts
 
-!if PLATFORM = PLAT_BBC {
 ; Knockback: 7 push units = one cell, one cell per KB_TICK_MS, so a full push (31 -> 4
 ; cells) takes about 500 ms. Independent of animation and of approach steps.
 KB_TICK_MS = 125
@@ -1784,7 +1781,6 @@ enemy_push_pass
 .pp_n
 	inx
 	jmp .pp_lp
-}
 
 ; Fist / chainsaw: first hittable enemy in room within PUNCH_HIT_R. C=1 hit.
 punch_try_kill
@@ -2125,11 +2121,7 @@ gun_hitscan
 	adc #SHOT_DMG_BASE		; 3..10 per pellet
 	ldx shot_hit_i
 	stx enemy_idx
-!if PLATFORM = PLAT_BBC {
 	jmp damage_enemy_push
-} else {
-	jmp damage_enemy
-}
 .sh_pel_rts
 	rts
 .sh_notpel

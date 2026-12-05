@@ -239,6 +239,12 @@ LoadLevel
 	sta reloc_base+1
 	jsr bind_map
 	bcs .ll_fail
+!if PLATFORM = PLAT_A2 {
+	; STUB: no enemy banks in the store yet (a2/README.md). Streaming a room
+	; with enemies would fail to load and hang.
+	lda #0
+	sta map_nenemies
+}
 	lda map_base
 	sta heap_top
 	lda map_base+1
@@ -1149,7 +1155,7 @@ enter_card
 .ec_wf
 	cmp frame_flag
 	beq .ec_wf
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr bbc_card_tick
 }
 	clc
@@ -1209,7 +1215,7 @@ next_level
 !if VIDEO {
 	rts				; video.asm: an exit switch / trigger ends nothing (the script moves on)
 }
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr bbc_level_stats
 	jsr bbc_map_card
 }

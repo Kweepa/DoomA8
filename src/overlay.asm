@@ -96,6 +96,16 @@ patch_map_smc
 	sta mp_l
 	lda room_x+1,y
 	sta mp_h
+!if PLATFORM = PLAT_A2 {		; the site is in main or auxiliary memory
+	sta $c004				; RAMWRT main
+	lda dst_ptr+1
+	cmp #>AUX_BASE
+	bcc .pm_bank
+	cmp #>AUX_END
+	bcs .pm_bank
+	sta $c005				; RAMWRT aux
+.pm_bank
+}
 	ldy #0
 	lda mp_l
 	sta (dst_ptr),y
@@ -117,6 +127,9 @@ patch_map_smc
 	lda nlo
 	ora nhi
 	bne .ps
+!if PLATFORM = PLAT_A2 {
+	sta $c005				; the caller is on the aux side
+}
 	clc
 	rts
 

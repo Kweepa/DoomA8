@@ -40,74 +40,143 @@ SOUND_RESIDENT_N	= 28
 	!error "sound_table does not fit its BSS window"
 }
 
+; resident sound payload 442 bytes. sound_res_words is copied into
+; sound_table[0..SOUND_RESIDENT_N-1] by play_sound_init.
+!macro pcd_shotgn {
 pc_shotgn
 	!byte 16, 0, 50, 64, 90, 76, 94, 76, 83, 104, 110, 90, 116, 123, 131, 116
 	!byte 110, 131, 177
+}
+
+!macro pcd_pistol {
 pc_pistol
 	!byte 9, 0, 50, 83, 83, 76, 94, 76, 104, 140, 151, 140
+}
+
+!macro pcd_rlaunc {
 pc_rlaunc
 	!byte 17, 0, 50, 76, 54, 68, 58, 60, 58, 44, 55, 44, 37, 36, 44, 29
 	!byte 40, 25, 26, 21
+}
+
+!macro pcd_punch {
 pc_punch
 	!byte 20, 0, 50, 64, 40, 62, 40, 60, 40, 68, 40, 71, 99, 76, 86, 90
 	!byte 110, 116, 140, 151, 151, 163, 163
+}
+
+!macro pcd_oof {
 pc_oof
 	!byte 4, 0, 50, 131, 123, 123, 140
+}
+
+!macro pcd_plpain {
 pc_plpain
 	!byte 12, 0, 90, 26, 26, 26, 26, 28, 37, 40, 55, 73, 104, 110, 123
+}
+
+!macro pcd_pldeth {
 pc_pldeth
 	!byte 27, 0, 99, 12, 17, 36, 18, 55, 20, 73, 21, 86, 23, 104, 25, 123
 	!byte 26, 131, 28, 151, 31, 163, 33, 163, 35, 163, 36, 177, 37, 177
+}
+
+!macro pcd_doropn {
 pc_doropn
 	!byte 17, 2, 20, 140, 163, 131, 140, 116, 110, 99, 94, 76, 110, 64, 123, 54
 	!byte 140, 47, 163, 44
+}
+
+!macro pcd_swtchn {
 pc_swtchn
 	!byte 3, 2, 1, 76, 76, 76
+}
+
+!macro pcd_itemup {
 pc_itemup
 	!byte 18, 2, 85, 58, 58, 58, 44, 44, 71, 71, 71, 71, 44, 44, 52, 52
 	!byte 52, 52, 71, 71, 71
+}
+
+!macro pcd_wpnup {
 pc_wpnup
 	!byte 5, 2, 80, 123, 104, 76, 62, 47
+}
+
+!macro pcd_rxplod {
 pc_rxplod
 	!byte 13, 2, 80, 151, 110, 83, 83, 94, 86, 116, 123, 76, 64, 123, 94, 116
+}
+
+!macro pcd_posit1 {
 pc_posit1
 pc_bgsit1
 pc_sgtsit
 	!byte 20, 1, 50, 40, 52, 60, 68, 76, 83, 94, 48, 55, 52, 54, 57, 64
 	!byte 60, 58, 64, 68, 86, 90, 123
+}
+
+!macro pcd_popain {
 pc_popain
 	!byte 13, 1, 90, 140, 99, 90, 62, 44, 55, 44, 44, 48, 71, 90, 131, 131
+}
+
+!macro pcd_pistol_e {
 pc_pistol_e
 	!byte 9, 1, 50, 83, 83, 76, 94, 76, 104, 140, 151, 140
+}
+
+!macro pcd_podth1 {
 pc_podth1
 pc_bgdth1
 pc_sgtdth
 	!byte 28, 1, 99, 40, 42, 60, 40, 58, 51, 51, 48, 51, 57, 62, 83, 86
 	!byte 76, 64, 64, 68, 71, 68, 73, 90, 104, 116, 123, 131, 140, 140, 177
+}
+
+!macro pcd_claw {
 pc_claw
 pc_sgtatk
 	!byte 20, 1, 50, 64, 40, 62, 40, 60, 40, 68, 40, 71, 99, 76, 86, 90
 	!byte 110, 116, 140, 151, 151, 163, 163
+}
+
+!macro pcd_dmpain {
 pc_dmpain
 	!byte 12, 1, 90, 23, 44, 48, 36, 48, 46, 60, 71, 71, 83, 104, 151
+}
+
+!macro pcd_brssit {
 pc_brssit
 	!byte 43, 1, 50, 110, 76, 47, 71, 44, 64, 44, 64, 42, 62, 42, 60, 42
 	!byte 64, 44, 68, 51, 86, 64, 104, 83, 131, 99, 140, 123, 151, 131, 151, 131
 	!byte 151, 140, 163, 140, 163, 140, 163, 140, 177, 140, 177, 140, 140, 140
+}
+
+!macro pcd_brsdth {
 pc_brsdth
 	!byte 22, 1, 99, 177, 177, 0, 163, 0, 163, 0, 0, 163, 0, 0, 151, 0
 	!byte 131, 0, 0, 0, 110, 0, 0, 0, 110
+}
+
+!macro pcd_rlaunc_e {
 pc_rlaunc_e
 	!byte 17, 1, 50, 76, 54, 68, 58, 60, 58, 44, 55, 44, 37, 36, 44, 29
 	!byte 40, 25, 26, 21
+}
+
+!macro pcd_sgcock {
 pc_sgcock
 	!byte 12, 0, 50, 94, 64, 0, 0, 0, 0, 0, 0, 0, 60, 60, 83
+}
+
+!macro pcd_dorcls {
 pc_dorcls
 	!byte 16, 2, 20, 71, 163, 83, 140, 94, 110, 110, 94, 116, 110, 116, 123, 140
 	!byte 140, 151, 163
+}
 
-; resident sound payload 442 bytes
-; copied into sound_table[0..SOUND_RESIDENT_N-1] by play_sound_init
+!macro pcd_words {
 sound_res_words
 	!word pc_shotgn
 	!word pc_pistol
@@ -137,3 +206,62 @@ sound_res_words
 	!word pc_rlaunc_e
 	!word pc_sgcock
 	!word pc_dorcls
+}
+
+; A8: the two low RAM holes (doom64.asm carries and copies them).
+!macro pc_low1 {
+	+pcd_words
+	+pcd_brssit
+	+pcd_podth1
+	+pcd_pldeth
+	+pcd_brsdth
+	+pcd_punch
+	+pcd_rlaunc
+}
+!macro pc_low2 {
+	+pcd_posit1
+	+pcd_claw
+	+pcd_itemup
+	+pcd_doropn
+	+pcd_rlaunc_e
+	+pcd_shotgn
+	+pcd_dorcls
+	+pcd_rxplod
+	+pcd_popain
+	+pcd_plpain
+	+pcd_dmpain
+	+pcd_sgcock
+	+pcd_oof
+}
+
+!if PLATFORM = PLAT_A8 {
+	+pcd_pistol
+	+pcd_pistol_e
+	+pcd_wpnup
+	+pcd_swtchn
+} else {
+	+pcd_shotgn
+	+pcd_pistol
+	+pcd_rlaunc
+	+pcd_punch
+	+pcd_oof
+	+pcd_plpain
+	+pcd_pldeth
+	+pcd_doropn
+	+pcd_swtchn
+	+pcd_itemup
+	+pcd_wpnup
+	+pcd_rxplod
+	+pcd_posit1
+	+pcd_popain
+	+pcd_pistol_e
+	+pcd_podth1
+	+pcd_claw
+	+pcd_dmpain
+	+pcd_brssit
+	+pcd_brsdth
+	+pcd_rlaunc_e
+	+pcd_sgcock
+	+pcd_dorcls
+	+pcd_words
+}

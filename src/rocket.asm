@@ -4,7 +4,6 @@
 !zone rocket
 
 init_rockets
-!if PLATFORM = PLAT_BBC {
 	ldx #23
 	lda #0
 .kbz
@@ -13,7 +12,6 @@ init_rockets
 	bpl .kbz
 	sta kb_any
 	sta dmg_mode
-}
 	ldx #RKT_MAX - 1
 	lda #0
 .ig
@@ -662,11 +660,7 @@ rkt_splash
 	clc
 	adc #RKT_DMG_BASE
 	ldx enemy_idx
-!if PLATFORM = PLAT_BBC {
 	jsr damage_enemy_blast
-} else {
-	jsr damage_enemy
-}
 .gsp_n
 	ldx enemy_idx
 	inx
@@ -982,7 +976,7 @@ rkt_draw_one
 	sta yhi
 	jsr persp88
 	sta gdo_r
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	clc
 	lda gdo_cx
 	adc #SCREEN_CX

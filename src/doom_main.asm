@@ -9,6 +9,7 @@ start
 !if PLATFORM = PLAT_A8 {
 	lda #$fe				; bit 0 clear: RAM under the OS
 	sta $d301
+	jsr a8_low_init				; before anything can use the heap
 }
 	jsr a8_bind_tabs
 
@@ -82,7 +83,7 @@ main
 	sta den_arm
 .den_pub
 	jsr calc_frame_dt
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr st_time_tick
 }
 	jsr update_hurt_flash
@@ -117,7 +118,7 @@ main
 	ldy #PROF_UPDATE
 	jsr prof_add_bucket
 }
-!if PLATFORM = PLAT_BBC {
+!if PLATFORM >= PLAT_BBC {
 	jsr face_tick
 }
 	jsr hud_print

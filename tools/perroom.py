@@ -42,7 +42,7 @@ def header_symbols() -> list[str]:
     """The 23 count bytes, in address order, from map_bss.asm."""
     text = MAP_BSS.read_text(encoding="utf-8", errors="replace")
     found: dict[int, str] = {}
-    for m in re.finditer(r"^([a-z_0-9]+)\s*=\s*\$0([0-9a-fA-F]{3})\s*$",
+    for m in re.finditer(r"^([a-z_0-9]+)\s*=\s*\$0([0-9a-fA-F]{3})(?:\s*\+\s*LOW_OFF)?\s*$",
                          text, re.M):
         addr = int(m.group(2), 16)
         if 0x400 <= addr < 0x400 + HDR_LEN:

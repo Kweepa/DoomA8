@@ -66,3 +66,6 @@ build/bbc/
 
 # CPC spike build outputs
 cpc/build/
+
+# Apple IIe port build outputs
+build/a2/

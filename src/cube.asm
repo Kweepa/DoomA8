@@ -385,6 +385,9 @@ ent_vert_world
 ; Verts sharing an XZ column (col_ptr table) share z_eye, inv and PROJ_X:
 ; box corners come in vertical pairs, so half the divides/X-projections.
 mesh_project
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 cube_project
 	lda mesh_vmask
 	cmp #$ff
@@ -487,6 +490,9 @@ cube_project
 ; and screen coords when fully inside. Behind verts get OC_NEAR in
 ; mesh_project instead. Window ox -96..95, oy -64..63; inside needs no clamp.
 vert_hoist
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	ldx vindex
 	ldy #0				; Y = outcode
 	lda PROJ_XH,x
@@ -567,6 +573,9 @@ vert_hoist
 ; z >= ZCLIP guarantees z_eye_h >= 1, so dlo lands in [128,255] → invzh LUT.
 proj_invz
 .invz
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda z_eye
 	sta dlo
 	ldx #0
@@ -591,6 +600,9 @@ proj_invz
 ; of inv (invzh), so inv_l is not read. Clobbers set A, dlo, X, Y.
 proj_cam_to_proj
 .cam_to_proj
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda inv_h
 	sta pa_s1l
 	sta pa_s1h
@@ -659,6 +671,9 @@ proj_cam_to_proj
 ; mesh_project — no PROJ/CAM reads unless an edge needs real work.
 ; An in-front edge with equal PROJ_X skips that: clamp Y and stroke.
 mesh_clip
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 cube_clip
 	lda mesh_ne
 	sta mesh_nwork
@@ -1407,6 +1422,9 @@ cam0_proj_xy
 xform_mesh_xz
 	ldx #0
 .xm_x
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	cpx mesh_nx
 	beq .xm_z
 	lda #0
@@ -1550,6 +1568,9 @@ xform_item_at
 	ldx #0
 	jsr xform_world_vert
 xform_item_cam
+!if PLATFORM = PLAT_A2 {
+	jsr tick_poll
+}
 	lda CAM_X
 	sta org_xl
 	lda CAM_XH

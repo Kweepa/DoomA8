@@ -108,6 +108,49 @@ nv_clip
 }
 
 end_game = *
+
+; Past end_game: loaded with GAME, run once by start, then the heap takes it back.
+; Every entry to start follows a fresh GAME load.
+!if PLATFORM = PLAT_A8 {
+a8_low_init
+	ldx #0
+-	lda low1_src,x
+	sta LOW1_BASE,x
+	inx
+	cpx #low1_end - LOW1_BASE
+	bne -
+	ldx #0
+-	lda low2_src,x
+	sta LOW2_BASE,x
+	inx
+	cpx #low2_end - LOW2_BASE
+	bne -
+	rts
+low1_src
+!pseudopc LOW1_BASE {
+	+pc_low1
+low1_end
+}
+low2_src
+!pseudopc LOW2_BASE {
+	+pc_low2
+low2_end
+}
+low_carrier_end
+!if low1_end > LOW1_END {
+	!error "low RAM window 1 overflows (tools/gensounds.py A8_LOW_HOLES), end=", low1_end
+}
+!if low2_end > LOW2_END {
+	!error "low RAM window 2 overflows (tools/gensounds.py A8_LOW_HOLES), end=", low2_end
+}
+!if ENEMY_DATA_END > KB_BSS {
+	!error "enemy_data reaches the knockback BSS, end=", ENEMY_DATA_END
+}
+!if low_carrier_end > TAB_STAGE {
+	!error "low RAM carrier overlaps tab staging, end=", low_carrier_end
+}
+}
+
 !if  end_game > HEAP_LIM {
 	!error "game overlaps screen A at $C000; end=$", end_game
 }
