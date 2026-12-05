@@ -36,6 +36,7 @@ class A2Memory:
         self.cycles = lambda: 0
         self.halftrack = 0  # slot 6 drive head, from the stepper phases
         self.motor = False
+        self.speaker = []  # cycle of every speaker toggle
 
     # --- soft switches ---------------------------------------------------------
     def _lc_switch(self, a):
@@ -56,7 +57,9 @@ class A2Memory:
             self.motor = n == 9
 
     def _io(self, a, write):
-        if a == 0xC070:
+        if a == 0xC030:
+            self.speaker.append(self.cycles())
+        elif a == 0xC070:
             self.trigger = self.cycles()
         elif a in (0xC064, 0xC065):
             v = self.paddles[a - 0xC064]

@@ -95,7 +95,7 @@ a2_input
 	iny
 	cpy #12
 	bne .apply
-	rts
+	jmp a2_sound
 
 ; Both axes at once: sample the timers after about 64 counts (still low = left / up)
 ; and after about 192 (still running = right / down). With no joystick the timers

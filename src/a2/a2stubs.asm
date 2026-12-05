@@ -25,13 +25,17 @@ set_draw_ptrs
 +	sta a2_page
 	rts
 
-; Show the buffer just drawn. The switch waits for vertical blank (RDVBL bit 7 clear).
+; Show the buffer just drawn. The switch waits for vertical blank (RDVBL bit 7 clear), and
+; comes before the tick that blank brings: its sound burst can outlast the blank.
 apply_show
--	jsr tick_poll
-	lda $c019
-	bmi -
-	ldx show_buf
+-	lda $c019
+	bpl +
+	jsr tick_poll
+	jmp -
++	ldx show_buf
 	sta $c054,x
+	jsr tick_poll
+	jsr a2_play			; sounds queued for the frame now shown
 	jmp hud_flush			; text changed since the last frame (a2hud.asm)
 
 wait_draw_free
@@ -40,10 +44,6 @@ wait_draw_free
 ; --- STUBS -------------------------------------------------------------------
 a8_nmi_on
 bbc_nmi_off
-a8_pokey_play				; speaker effects
-bbc_sfx_silence
-bbc_sfx_gate_off
-bbc_sfx_write_tone
 apply_room_palette			; one palette on this machine
 maybe_room_palette
 bbc_blank_screen

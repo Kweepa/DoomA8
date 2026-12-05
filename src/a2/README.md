@@ -3,8 +3,8 @@
 Enhanced IIe, 128K. Port of the BBC build (`PLATFORM = 3`). View 96x128 fat pixels in hi-res (not to be
 made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in AppleWin.
 
-**State (2026-12-05): Phase 2.** `doomapple.dsk` boots into E1M1. Doors, enemies and level advance
-checked in AppleWin. The HUD is checked in the model only. No sound.
+**State (2026-12-05): Phase 3 started.** `doomapple.dsk` boots into E1M1. Doors, enemies and level
+advance checked in AppleWin. Sound effects checked in the model only (not heard). No quicksave or menu.
 
 Controls: a joystick is required. Stick moves and turns, button 0 (Open-Apple) fires, button 1
 (Closed-Apple) turns left / right into strafe, keys 1-5 pick weapons. There are no movement keys: the
@@ -20,12 +20,12 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 23,578 | 998 |
-| aux (game logic) | auxiliary `$2000-$5FFF` | 14,441 | 1,943 |
-| thunks | language card `$DF00-$E3FF` | 1,070 | 210 |
+| main | `$6000-$BFFF` | 23,857 | 719 |
+| aux (game logic) | auxiliary `$2000-$5FFF` | 14,390 | 1,994 |
+| thunks | language card `$DF00-$E3FF` | 1,082 | 198 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
 
-88 targets, 43 calls from main and 130 from aux go through thunks, patched in by `build_a2.py`.
+89 targets, 43 calls from main and 131 from aux go through thunks, patched in by `build_a2.py`.
 The level store holds the shared prefix, the four enemy banks and all 8 levels in two regions: auxiliary
 `$6000-$BFFF` (745 bytes free) and the auxiliary language card, `$D000-$FFFF` bank 1 (2,154 free).
 `LoadPrg` reads with ALTZP on around each load, which also serves the main-memory addresses; the boot
@@ -64,6 +64,15 @@ flip. The keycard glyphs are told apart by position only.
 The frame time in ms is at the left of the last stat row (`HUD_FRAME_MS`, on for the Apple only). It
 counts 17 ms ticks, so it steps by 17 and reads low when blanks are missed.
 
+## Sound (`a2sound.asm`)
+
+A burst per tick was tried first: everything sounded like the 60 Hz tick. Now `apply_show` plays the
+highest-priority effect queued in the frame, whole and in one run, about 5 ms a data byte (pistol
+45 ms, shotgun 84 ms, baron sight 212 ms), and the game waits. Ticks are still counted. The chainsaw
+and a moving elevator give a few random clicks a tick. No volume control.
+
+Death goes through `a2_death_wait` (scream, then 1 s): the shared wait needs an IRQ and hung here.
+
 ## Disk
 
 `a2boot.asm` is two sectors, running at `$0400`. It loads the memory image from track 1 on with the
@@ -72,7 +81,7 @@ returns through `$0801`.
 
 ## Not done
 
-- Speaker effects and disk code have to fit in main's 1K. If they do not, the weapon art (about 2K)
+- Disk code (quicksave) has to fit in main's 719 bytes. If it does not, the weapon art (about 2K)
   moves to aux.
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
@@ -92,7 +101,7 @@ python tools\a2_spike.py --bbc build\a2\bbclines.json --png build\a2\spike.png
 
 ## Timing (models, not emulators)
 
-E1M1 spawn with the weapon and HUD, no sound: **about 204 ms per frame (5 fps)**. Without weapon and
+E1M1 spawn with the weapon and HUD, no sound playing: **about 204 ms per frame (5 fps)**. Without weapon and
 polling it was 167.6 ms; the BBC takes 106.5 ms at that view. Rooms with enemies: 115-250 ms mean.
 
 The Phase 0 figures over all eight spawns at four headings:

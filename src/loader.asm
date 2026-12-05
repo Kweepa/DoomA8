@@ -1041,6 +1041,9 @@ PL_DEATH_WAIT_MS	= 1000
 death_restart
 	ldx #$ff
 	txs
+!if PLATFORM = PLAT_A2 {
+	jsr a2_death_wait			; no IRQ to drain the queue or count frame_flag
+} else {
 .dw_q
 	lda sfx_q_len
 	bne .dw_q
@@ -1068,6 +1071,7 @@ death_restart
 	lda death_wait_l
 	cmp #<PL_DEATH_WAIT_MS
 	bcc .dw_hold
+}
 .dw_go
 	sei
 	jsr reset_loadout
