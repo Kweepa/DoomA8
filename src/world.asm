@@ -1969,6 +1969,9 @@ fire_switch
 	lda #SOUND_DOROPN		; as the GBC: the end switch is not silent
 	jsr play_sound
 }
+!if PLATFORM = PLAT_A2 {
+	jsr a2_play			; now: the level load drops the queue
+}
 	pla				; drop this jsr
 	pla				; next_level returns to the bump or shot caller
 	jmp next_level

@@ -2,23 +2,27 @@
 ; The speaker needs the CPU, and a burst per tick only sounds like the 60 Hz tick, so an
 ; effect is not stepped over time: a2_play plays the whole of it in one run, SPK_STEP units
 ; a data byte, and the game stands still meanwhile (about 5 ms a byte, 15 to 250 ms an
-; effect). apply_show calls it once a frame. Only the highest-priority effect queued since
-; the last call is played. No volume.
+; effect). It does not poll the time base: the stop is not game time (at most one tick is
+; counted for it), and no held input builds up. apply_show calls it once a frame. Only the highest-priority effect queued since
+; the last call is played. No volume. The explosion, switch, door-open and pickup sounds
+; are worth a longer stop: each byte is played SPK_LONG times, about the other ports' 17 ms tick.
 ; A data byte is a POKEY AUDF: f = 63921 / (2 * (AUDF + 1)), so on this machine half a
 ; period is 16 * (AUDF + 1) cycles. 0 = a silent step.
 !zone a2sound
 
 SPEAKER		= $c030
 SPK_STEP	= 255				; one data byte, units of 16 cycles (at least 4 ms)
+SPK_LONG	= 3
 DEATH_TICKS	= 60				; PL_DEATH_WAIT_MS
 
 spk_on		!byte 0				; 1 once the mixer is initialised
-spk_busy	!byte 0				; 1 = a2_play is running: no rumble clicks
 spk_per		!byte 0				; half period, units
 spk_left	!byte 0
 spk_i		!byte 0
 spk_n		!byte 0
 spk_t0		!byte 0
+spk_rep		!byte 0				; times each byte of this effect is played
+spk_k		!byte 0
 
 ; play_sound_init calls these two, in this order. playsound's per-tick tone writes are
 ; not used (update_sfx is never called).
@@ -28,14 +32,14 @@ a8_pokey_play
 bbc_sfx_silence
 bbc_sfx_write_tone
 bbc_sfx_gate_off
-	rts
+.none	rts
 
 ; Play what play_sound queued. Clobbers A, X, Y.
 a2_play
 	lda spk_on
-	beq .rts
+	beq .none
 	lda sfx_q_len
-	beq .rts
+	beq .none
 	jsr flush_sfx			; commits into the three channels by priority
 	ldx #2
 	ldy #$ff
@@ -58,6 +62,20 @@ a2_play
 	sta sfx_zp_h
 	lda sfx_max,y
 	sta spk_n
+	lda sfx_index,y			; sound id
+	ldx #SPK_LONG
+	cmp #SOUND_RXPLOD
+	beq +
+	cmp #SOUND_SWTCHN
+	beq +
+	cmp #SOUND_DOROPN
+	beq +
+	cmp #SOUND_ITEMUP
+	beq +
+	cmp #SOUND_WPNUP
+	beq +
+	ldx #1
++	stx spk_rep
 	ldx #2				; all channels idle again
 -	lda #$ff
 	sta sfx_index,x
@@ -66,20 +84,21 @@ a2_play
 	dex
 	bpl -
 	sta spk_i
-	lda #1
-	sta spk_busy
 .step
 	ldy spk_i
 	cpy spk_n
 	bcs .done
+	lda spk_rep
+	sta spk_k
+.again
+	ldy spk_i
 	lda (sfx_zp_l),y
 	jsr spk_step
-	jsr tick_poll			; keep game time and input running
+	dec spk_k
+	bne .again
 	inc spk_i
 	bne .step
 .done
-	lda #0
-	sta spk_busy
 .rts	rts
 
 ; A = AUDF: toggle at its pitch for SPK_STEP units (at least once).
@@ -130,8 +149,6 @@ a2_death_wait
 a2_sound
 	lda spk_on
 	beq .quiet_rts
-	lda spk_busy
-	bne .quiet_rts
 	; fall through
 
 ; Chainsaw while equipped, else the elevator while it moves: a few clicks at random spacing.

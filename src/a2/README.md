@@ -20,12 +20,12 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 23,857 | 719 |
-| aux (game logic) | auxiliary `$2000-$5FFF` | 14,390 | 1,994 |
-| thunks | language card `$DF00-$E3FF` | 1,082 | 198 |
+| main | `$6000-$BFFF` | 23,884 | 692 |
+| aux (game logic) | auxiliary `$2000-$5FFF` | 14,393 | 1,991 |
+| thunks | language card `$DF00-$E3FF` | 1,094 | 186 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
 
-89 targets, 43 calls from main and 131 from aux go through thunks, patched in by `build_a2.py`.
+90 targets, 43 calls from main and 132 from aux go through thunks, patched in by `build_a2.py`.
 The level store holds the shared prefix, the four enemy banks and all 8 levels in two regions: auxiliary
 `$6000-$BFFF` (745 bytes free) and the auxiliary language card, `$D000-$FFFF` bank 1 (2,154 free).
 `LoadPrg` reads with ALTZP on around each load, which also serves the main-memory addresses; the boot
@@ -68,8 +68,14 @@ counts 17 ms ticks, so it steps by 17 and reads low when blanks are missed.
 
 A burst per tick was tried first: everything sounded like the 60 Hz tick. Now `apply_show` plays the
 highest-priority effect queued in the frame, whole and in one run, about 5 ms a data byte (pistol
-45 ms, shotgun 84 ms, baron sight 212 ms), and the game waits. Ticks are still counted. The chainsaw
+45 ms, shotgun 84 ms, baron sight 212 ms), and the game waits. No ticks are counted meanwhile (at
+most one afterwards), so nothing jumps forward. The chainsaw
 and a moving elevator give a few random clicks a tick. No volume control.
+
+The explosion, switch, door-open and pickup sounds play each byte `SPK_LONG` (3) times, near the other ports'
+17 ms tick: door about 260 ms, explosion 212 ms, item pickup 249 ms, switch 46 ms. The exit switch plays its sound before the
+level loads. The intermission screens do not exist yet; their sounds should call `a2_play` from the
+card loop, at the long length.
 
 Death goes through `a2_death_wait` (scream, then 1 s): the shared wait needs an IRQ and hung here.
 
@@ -81,7 +87,7 @@ returns through `$0801`.
 
 ## Not done
 
-- Disk code (quicksave) has to fit in main's 719 bytes. If it does not, the weapon art (about 2K)
+- Disk code (quicksave) has to fit in main's 692 bytes. If it does not, the weapon art (about 2K)
   moves to aux.
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
