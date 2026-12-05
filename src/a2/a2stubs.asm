@@ -32,7 +32,7 @@ apply_show
 	bmi -
 	ldx show_buf
 	sta $c054,x
-	rts
+	jmp hud_flush			; text changed since the last frame (a2hud.asm)
 
 wait_draw_free
 	rts
@@ -44,8 +44,6 @@ a8_pokey_play				; speaker effects
 bbc_sfx_silence
 bbc_sfx_gate_off
 bbc_sfx_write_tone
-face_init				; HUD (hud.asm writes HUD_SCR; nothing shows it yet)
-face_tick
 apply_room_palette			; one palette on this machine
 maybe_room_palette
 bbc_blank_screen

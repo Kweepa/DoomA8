@@ -3,9 +3,8 @@
 Enhanced IIe, 128K. Port of the BBC build (`PLATFORM = 3`). View 96x128 fat pixels in hi-res (not to be
 made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in AppleWin.
 
-**State (2026-12-04): Phase 2 started.** `doomapple.dsk` boots (checked in AppleWin with the static
-first build) into E1M1. The weapon checked in AppleWin; joystick-only movement and enemies in the
-model. No HUD or sound.
+**State (2026-12-05): Phase 2.** `doomapple.dsk` boots into E1M1. Doors, enemies and level advance
+checked in AppleWin. The HUD is checked in the model only. No sound.
 
 Controls: a joystick is required. Stick moves and turns, button 0 (Open-Apple) fires, button 1
 (Closed-Apple) turns left / right into strafe, keys 1-5 pick weapons. There are no movement keys: the
@@ -21,7 +20,7 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 21,970 | 2,606 |
+| main | `$6000-$BFFF` | 23,578 | 998 |
 | aux (game logic) | auxiliary `$2000-$5FFF` | 14,441 | 1,943 |
 | thunks | language card `$DF00-$E3FF` | 1,070 | 210 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
@@ -55,6 +54,16 @@ the first 32 reads it is not read again. Unplugging a stick during play reads as
 `build_a2.py` converts the A8 sprite rects to one 4-bit ink mask per byte. Gun outlines are white, as on
 the BBC.
 
+## HUD (`a2hud.asm`)
+
+The BBC layout below the view: message on text row 17, ammo / health / armour / keys and the face on
+rows 19-21, white on black. 40 cells of 7 dots: the A8 UI font without its leftmost column, and the
+BBC's face art without 2 blank columns each side. Changed cells are drawn into both pages after the
+flip. The keycard glyphs are told apart by position only.
+
+The frame time in ms is at the left of the last stat row (`HUD_FRAME_MS`, on for the Apple only). It
+counts 17 ms ticks, so it steps by 17 and reads low when blanks are missed.
+
 ## Disk
 
 `a2boot.asm` is two sectors, running at `$0400`. It loads the memory image from track 1 on with the
@@ -63,8 +72,8 @@ returns through `$0801`.
 
 ## Not done
 
-- HUD drawing, speaker effects and disk code have to fit in main's 2.7K. If they do not, the weapon art
-  (about 2K) moves to aux.
+- Speaker effects and disk code have to fit in main's 1K. If they do not, the weapon art (about 2K)
+  moves to aux.
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
 - Hooks marked STUB in `a2stubs.asm` / `a2auxstubs.asm`.
@@ -83,7 +92,7 @@ python tools\a2_spike.py --bbc build\a2\bbclines.json --png build\a2\spike.png
 
 ## Timing (models, not emulators)
 
-E1M1 spawn with the weapon, no HUD or sound: **about 200 ms per frame (5 fps)**. Without weapon and
+E1M1 spawn with the weapon and HUD, no sound: **about 204 ms per frame (5 fps)**. Without weapon and
 polling it was 167.6 ms; the BBC takes 106.5 ms at that view. Rooms with enemies: 115-250 ms mean.
 
 The Phase 0 figures over all eight spawns at four headings:

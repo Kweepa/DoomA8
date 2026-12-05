@@ -69,6 +69,8 @@ mod_a2input
 !source "a2/a2input.asm"
 mod_stamp
 !source "a8stamp.asm"
+mod_a2hud
+!source "a2/a2hud.asm"
 mod_stubs
 !source "a2/a2stubs.asm"
 mod_cube
