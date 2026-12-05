@@ -4,13 +4,13 @@ Enhanced IIe, 128K. Port of the BBC build (`PLATFORM = 3`). View 96x128 fat pixe
 made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in AppleWin.
 
 **State (2026-12-04): Phase 2 started.** `doomapple.dsk` boots (checked in AppleWin with the static
-first build) into E1M1. Keyboard movement and the weapon checked in
-AppleWin; joystick and enemies in the model. No HUD or sound.
+first build) into E1M1. The weapon checked in AppleWin; joystick-only movement and enemies in the
+model. No HUD or sound.
 
-Keys: arrows move and turn, Z / X strafe, Open-Apple or space fires, Closed-Apple turns the turn keys
-into strafe, 1-5 weapons. The keyboard reports only the last key pressed, so it cannot move and turn
-together. A joystick can: stick to move and turn, button 0 (Open-Apple) fires, button 1 (Closed-Apple)
-strafes. It needs no setting; it is used once it has been read centred.
+Controls: a joystick is required. Stick moves and turns, button 0 (Open-Apple) fires, button 1
+(Closed-Apple) turns left / right into strafe, keys 1-5 pick weapons. There are no movement keys: the
+keyboard reports only the last key pressed, so two held keys stick. The stick needs no setting; it is
+used once it has been read centred.
 
 ```bat
 build-a2.bat            &rem or build-a2.bat --no-bbc to reuse the BBC outputs
@@ -21,7 +21,7 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 22,023 | 2,553 |
+| main | `$6000-$BFFF` | 21,970 | 2,606 |
 | aux (game logic) | auxiliary `$2000-$5FFF` | 14,441 | 1,943 |
 | thunks | language card `$DF00-$E3FF` | 1,070 | 210 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
@@ -42,7 +42,7 @@ E1M5, over 1K elsewhere).
 ## Time base and input (`a2input.asm`)
 
 No interrupts. `tick_poll` watches `$C019` and counts a 17 ms tick per vertical blank seen, sampling the
-keys. It is called from the clear, line, blit, projection and math routines (`PLATFORM = PLAT_A2` lines in
+input. It is called from the clear, line, blit, projection and math routines (`PLATFORM = PLAT_A2` lines in
 the shared sources). A blank between two calls is lost: in the model all are seen standing still, about
 95% while walking (long lines), so game time runs slightly slow then. NTSC only: on a 50 Hz machine it
 would run 15% slow.

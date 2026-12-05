@@ -1,7 +1,7 @@
-; Apple IIe time base, keyboard and joystick, in place of the BBC's vsync IRQ. Main memory.
+; Apple IIe time base, joystick and weapon keys, in place of the BBC's vsync IRQ. Main memory.
 ; There is no interrupt: tick_poll watches RDVBL and is called from the clear, the line
 ; drawer and the page-flip wait. Each vertical blank it sees counts one tick (17 ms,
-; NTSC) and samples the keys into the shared hold-ms accumulators (input_core.asm).
+; NTSC) and samples the input into the shared hold-ms accumulators (input_core.asm).
 ; A blank that passes between two calls is lost.
 !zone a2input
 
@@ -16,11 +16,6 @@ PTRIG		= $c070			; starts both timers; a timer lasts about 11 cycles a count
 JOY_TRIES	= 32
 JOY_TICKS	= 4			; read the stick every 4th tick (about 2 ms a read)
 
-A2K_LEFT	= $08
-A2K_DOWN	= $0a
-A2K_UP		= $0b
-A2K_RIGHT	= $15
-
 m_snap		!byte 0			; read_input mouse fields (no mouse: mouse_en = 0)
 m_snap_h	!byte 0
 m_base		!byte 0
@@ -29,7 +24,6 @@ m_end		!byte 0
 m_end_h		!byte 0
 
 vbl_seen	!byte 0			; RDVBL bit 7 at the last call
-a2_key		!byte 0
 a2_dirs		!byte 0			; this tick: bit 0 fwd, back, strafe L, R, turn L, turn R
 joy_bits	!byte 0			; a2_dirs from the stick at the last read
 joy_armed	!byte 0			; 1 = the stick has been seen centred
@@ -68,8 +62,8 @@ tick_poll
 	pla
 	rts
 
-; Directions come from the stick and the one held key together, each counted once.
-; With Closed-Apple the turn directions strafe, as the strafe keys Z / X do.
+; Movement is the stick only. With button 1 (Closed-Apple) the turn directions strafe.
+; The keyboard is read for the weapons alone: it reports one key, so two held keys stick.
 a2_input
 	lda vbi_count_l
 	and #JOY_TICKS-1
@@ -80,7 +74,7 @@ a2_input
 	jsr a2_joy
 +	lda joy_bits
 	sta a2_dirs
-	jsr a2_keys
+	jsr a2_buttons
 	lda PB_CLOSED
 	bpl +
 	lda a2_dirs
@@ -150,8 +144,8 @@ a2_joy
 +	sta joy_bits
 	rts
 
-; The keyboard shows one held key. Open-Apple (or space) fires.
-a2_keys
+; Button 0 (Open-Apple) fires; keys 1-5 pick a weapon.
+a2_buttons
 	lda PB_OPEN
 	bpl +
 	lda #1
@@ -161,38 +155,30 @@ a2_keys
 	bmi .down
 	txa
 	bmi .down
+.up1
 	lda #0
 	sta wpn1_held
 	rts
 .down
 	lda KBD
 	and #$7f
-	cmp #'a'
-	bcc +
-	and #$df			; upper case
-+	sta a2_key
 	cmp #'1'
 	bne .not1
 	lda wpn1_held			; key 1 toggles once per press
-	bne .w1rts
+	bne .held
 	lda #1
 	sta wpn1_held
 	sta in_wpn_1
-.w1rts
+.held
 	rts
 .not1
-	ldx #0
-	stx wpn1_held
-	cmp #' '
-	bne +
-	lda #1
-	sta in_fire
-	rts
-+	cmp #'2'
-	bcc .move
+	cmp #'2'
+	bcc .up1
 	cmp #'5'+1
-	bcs .move
+	bcs .up1
 	tax
+	lda #0
+	sta wpn1_held
 	lda #1
 	cpx #'2'
 	bne +
@@ -200,22 +186,6 @@ a2_keys
 	rts
 +	sta in_wpn_shot - '3', x	; 3, 4, 5: shotgun, chaingun, rocket
 	rts
-.move
-	ldx #A2_NKEY-1
--	cmp a2_move_key,x
-	beq .hit
-	dex
-	bpl -
-	rts
-.hit
-	lda a2_dirs
-	ora a2_move_bit,x
-	sta a2_dirs
-	rts
-
-a2_move_key	!byte A2K_UP, A2K_DOWN, 'Z', 'X', A2K_LEFT, A2K_RIGHT
-a2_move_bit	!byte $01, $02, $04, $08, $10, $20
-A2_NKEY		= * - a2_move_bit
 
 init_irq
 	lda #0
