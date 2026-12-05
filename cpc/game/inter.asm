@@ -16,11 +16,11 @@ INCLUDE "en.inc"
 DEF TICK_FR EQU 2
 DEF PAUSE_TICKS EQU 30
 DEF HIDDEN EQU $FF
-DEF ROW_K EQU 7
-DEF ROW_I EQU 9
-DEF ROW_S EQU 11
-DEF ROW_T EQU 15
-DEF ROW_P EQU 17
+DEF ROW_K EQU 6                     ; text is double height: the BBC card's rows
+DEF ROW_I EQU 10
+DEF ROW_S EQU 14
+DEF ROW_T EQU 18
+DEF ROW_P EQU 22
 DEF COL_LABEL EQU 3
 DEF COL_PCT EQU 17
 DEF ST_PAUSE_K EQU 1
@@ -188,7 +188,7 @@ ImRunB:
     ld a, INK_WHITE
     ld [ImColour], a
     ld hl, wImNameB
-    ld d, 1
+    ld d, 2
     call ImCentre
     call ImSplats
     call ImArrowSave
@@ -205,7 +205,7 @@ ImRunB:
     ld a, SND_SGCOCK
     jp PlaySound
 
-; HL = name (white, row 0), DE = second line (red, row 1).
+; HL = name (white, rows 0-1), DE = second line (red, rows 2-3).
 ImCaption:
     push de
     ld a, INK_WHITE
@@ -215,7 +215,7 @@ ImCaption:
     pop hl
     ld a, INK_RED
     ld [ImColour], a
-    ld d, 1
+    ld d, 2
     jp ImCentre
 
 ; ---- screen 1 ----------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 ; Drawing for the menu and intermission overlays: screen A only (the overlay itself sits in screen B's
 ; page), 200 lines. OVGFX emits the routines with label prefix \1; each overlay has its own
 ; copy. \2 = how text is drawn:
-;   0: mode 0, 20 columns of 8 fat pixels, 8 x 8 font (intermission)
+;   0: mode 0, 20 columns of 8 fat pixels, the 8 x 8 font at double height (intermission)
 ;   1: mode 1, 40 columns of 8 pixels, 8 x 8 font (menu, below the mode split);
 ;      inks MN_INK_*
 DEF OV_SCREEN EQU $C000
@@ -159,7 +159,7 @@ ELSE
     add hl, bc
     ld a, 8
     ld [\1Rows], a
-.row:
+.row:                               ; each font row on two scanlines of one character row
     ld a, [hl+]
     ld b, a
     push de
@@ -178,9 +178,19 @@ ELSE
     ld a, [\1Colour]
     and c
     ld [de], a
+    ld c, a
+    ld a, d
+    add 8                           ; the scanline below (characters start on even ones)
+    ld d, a
+    ld a, c
+    ld [de], a
+    ld a, d
+    sub 8
+    ld d, a
     inc de
     ENDR
     pop de
+    call \1Down
     call \1Down
     ld a, [\1Rows]
     dec a

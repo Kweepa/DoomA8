@@ -49,7 +49,8 @@ controller with no timing).
   pens 1..3 (`platform.asm` `MenuSplit`).
 - The screen is 80 bytes a row (CRTC R1 = 40) everywhere. The HUD and intermission are mode 0 with
   the font's own 8 x 8 glyphs, a fat pixel per font pixel: 20 columns fill the width. The game view
-  is the middle 56 bytes; the intermission map (128 wide) is centred.
+  is the middle 56 bytes. The stats and map cards draw their text at double height, as the BBC's do;
+  the map (128 x 168) is centred under the two caption lines.
 - **Weapons are the BBC build's** (the A8 rects in `src/weapon_spr.asm`, placed as the BBC places
   them), not the GBC's art. `tools/cpc_gamedata.py` compiles each frame to Z80 code; it is copied to
   one of two resident buffers when the frame changes. Pen 15 is the weapon (every bit set, so a pixel

@@ -40,7 +40,7 @@ SKULL_COLS = 3                          # text columns the skull and its gap tak
 COLS = 40                               # mode 1 text columns
 MENU_ROW0, ROWS = 13, 25
 PAGE_ROW0, PAGE_ROWS = 13, 12           # text pages' area (row 12 is where the mode changes)
-MAP_W, MAP_H, MAP_Y = 128, 176, 24
+MAP_W, MAP_H, MAP_Y = 128, 168, 32
 BLACK, WHITE, YELLOW, RED, GREEN = 0, 1, 2, 3, 4          # pens
 FIXED = {BLACK: 0, WHITE: 26, YELLOW: 24, RED: 6}         # firmware colour numbers
 # Logo: (luminance, firmware colour) ramps for its blue and its tan / gold parts, as tools/bbc_logo.py,
