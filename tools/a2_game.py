@@ -103,7 +103,7 @@ class Disk:
 
     def __init__(self, lab):
         self.lab = lab
-        self.image = (OUT.parent / "doomapple.dsk").read_bytes()
+        self.image = (ROOT / "doomapple.dsk").read_bytes()
         self.reads = 0
         a2 = self.a2 = A2()
         a2.mem = Checked(lab, (OUT / "store.bin").stat().st_size)

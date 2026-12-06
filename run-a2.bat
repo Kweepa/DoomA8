@@ -2,12 +2,12 @@
 setlocal
 cd /d "%~dp0"
 
-REM Boots build\a2\doomapple.dsk in AppleWin as an enhanced IIe.
+REM Boots doomapple.dsk in AppleWin as an enhanced IIe.
 REM Builds the disk first if it is missing (tools\build_a2.py, after build-bbc.bat).
 if exist "%~dp0setup-env.bat" call "%~dp0setup-env.bat"
 if not defined APPLEWIN set "APPLEWIN=C:\app\AppleWin\AppleWin.exe"
 
-set "DSK=%~dp0build\a2\doomapple.dsk"
+set "DSK=%~dp0doomapple.dsk"
 if not exist "%DSK%" python tools\build_a2.py
 if not exist "%DSK%" (
   echo %DSK% was not built

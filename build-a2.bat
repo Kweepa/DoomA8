@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-REM build-a2.bat          -> build\a2\doomapple.dsk (runs the BBC and A8 builds first)
+REM build-a2.bat          -> doomapple.dsk (runs the BBC and A8 builds first)
 REM build-a2.bat --no-bbc -> reuse the existing BBC and A8 outputs
 
 if exist "%~dp0setup-env.bat" call "%~dp0setup-env.bat"

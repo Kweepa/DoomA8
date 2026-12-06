@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apple IIe build, work in progress: assembles the menu, and the game into its three segments,
 routes every call between main and auxiliary memory through a thunk, and reports the
-fit and writes build/a2/doomapple.dsk (src/a2/README.md).
+fit and writes doomapple.dsk (src/a2/README.md).
 
     python tools/build_a2.py        (after build-bbc.bat: borrows its generated includes)
 
@@ -156,7 +156,7 @@ def chunk_rows(chunks) -> tuple[list[str], bytes]:
 
 
 def write_disk(lab: dict[str, int]) -> None:
-    """build/a2/doomapple.dsk: the loader (a2boot.asm), the menu from track 1, then the game's
+    """doomapple.dsk: the loader (a2boot.asm), the menu from track 1, then the game's
     memory image from the next free track, both in chunks."""
     def read(name):
         return (OUT / name).read_bytes()
@@ -188,7 +188,7 @@ def write_disk(lab: dict[str, int]) -> None:
         + "".join(f"!macro {name} {{\n" + "\n".join(r) + "\n}\n"
                   for name, r in (("menu_chunk_list", menu_rows), ("chunk_list", rows))), encoding="utf-8")
     run_acme("a2/a2boot.asm", "-o", "boot.bin", "-f", "plain")
-    disk = OUT.parent / "doomapple.dsk"
+    disk = ROOT / "doomapple.dsk"
     write_boot_disk(disk, read("boot.bin"), menu_data + data)
     menu_tracks, game_tracks = len(menu_data) // 4096, (len(data) + 4095) // 4096
     print(f"Wrote {disk}: menu {len(menu)} bytes ({menu_tracks} tracks), game {len(data)} bytes "
