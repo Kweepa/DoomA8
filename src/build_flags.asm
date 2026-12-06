@@ -1,17 +1,8 @@
 ; --- build flags -------------------------------------------
 
 PROFILE		    = 0				; 1 = R/P/K/D bucket HUD + VBI samples
-; HUD_FRAME_MS: 1 = frame time ms on HUD row 0. On for the Apple only (PLATFORM 3, from the
-; command line); the A8 build leaves PLATFORM unset here.
-!ifndef PLATFORM {
+; HUD_FRAME_MS: 1 = frame time ms on HUD row 0. Off in all builds.
 HUD_FRAME_MS	= 0
-} else {
-!if PLATFORM = 3 {
-HUD_FRAME_MS	= 1
-} else {
-HUD_FRAME_MS	= 0
-}
-}
 HUD_POS		    = 0				; 1 = X/Y/Z/yaw/pitch on HUD row 2 (blank line when off)
 INF_AMMO		= 0				; 1 = guns fire without spending ammo
 JUKEBOX		= 0				; 1 = Jukebox row in the menu (one tune; off for now)

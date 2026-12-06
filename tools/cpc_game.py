@@ -148,7 +148,7 @@ def assemble(defines=()):
     objs, widened = [], 0
     for m in GBC_MODULES + CPC_MODULES:
         obj = os.path.join(OBJ, m + ".o")
-        cmd = [os.path.join(RGBDS, "rgbasm.exe"), "-D", "FRAME_MS=1", "-I", SRC + os.sep, "-o", obj]
+        cmd = [os.path.join(RGBDS, "rgbasm.exe"), "-I", SRC + os.sep, "-o", obj]
         for d in defines:
             cmd += ["-D", d]
         cmd.append(m + ".asm")
