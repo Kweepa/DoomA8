@@ -18,6 +18,7 @@ as a block, centred.
 
 Usage: cpc_genmenu.py <outdir>
 """
+import datetime
 import os
 import sys
 
@@ -35,6 +36,7 @@ import gbc_hudfont  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 CPCTEXT = os.path.join(ROOT, "cpc", "game", "text")
+VERSION = "1.00.0"
 LOGO_W, LOGO_H = 80, 90                 # ends a few lines above the mode split (platform.asm MenuSplit)
 SKULL_W, SKULL_H = 20, 19               # mode 1: the art at its own size
 SKULL_COLS = 3                          # text columns the skull and its gap take
@@ -227,7 +229,8 @@ def menu_data(outdir):
     for name in gmenu.PAGES:
         pages = load_pages(name, glyphs)
         if name == "credits":
-            stamp = gmenu.build_stamp()
+            d = datetime.date.today()
+            stamp = "DoomCPC v%s, built %d %s %d" % (VERSION, d.day, gmenu.MONTHS[d.month - 1].capitalize(), d.year)
             if len(pages[-1]) + 2 > PAGE_ROWS:
                 pages.append([stamp])
             else:

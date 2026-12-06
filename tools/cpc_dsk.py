@@ -179,6 +179,8 @@ def build():
         assert got == lba[name], name
     with open(DSK, "wb") as f:
         f.write(disk.image())
+    with open(os.path.join(cpc_game.ROOT, "doomcpc.dsk"), "wb") as f:   # the shipping copy, as dooma8.atr / doombbc.ssd
+        f.write(disk.image())
     print("Built %s (%dK free, %d jr widened)" % (DSK, TRACKS * SECTORS // 2 - disk.block, widened))
     return sym
 

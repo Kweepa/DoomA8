@@ -7,7 +7,7 @@ build-cpcgame.bat          :: cpc\build\game\doomcpc.dsk and doomcpc.sna
 run-cpc.bat                :: boot the disk in WinAPE (env WINAPE)
 ```
 
-- `doomcpc.dsk`: the whole game. 6128, then `RUN"DOOM`. Single side, 5K free.
+- `doomcpc.dsk` (also copied to the repo root by the build, v1.00.0): the whole game. 6128, then `RUN"DOOM`. Single side, 5K free.
 - `doomcpc.sna`: menu and E1M1 only (128K snapshot); finishing the level restarts it.
 
 Needs RGBDS (env `RGBDS`, else `C:\dev\tools\rgbds`), Python with Pillow and numpy,
