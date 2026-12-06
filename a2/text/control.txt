@@ -1,0 +1,12 @@
+^Stick......^ Move and turn
+^Button 0...^ Fire
+^Button 1...^ Strafe
+^1-5........^ Change weapon
+
+A joystick is needed. Button 0 is
+also the < key, button 1 is the =
+key.
+
+Walk into doors to open them.
+Walk over items to pick them up.
+Walk into switches to activate them.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Apple build (tools/build_a2.py) in the model, from memory, no disk.
+"""Run the Apple build (tools/build_a2.py) in the model, from memory or (--disk) through the menu.
 
     python tools/a2_game.py [--frames 2] [--png build/a2/game.png]
 
@@ -83,57 +83,101 @@ def load(lab) -> A2:
         bank[off] = b
     poke_lc(lab["THUNK_BASE"], read("thunks.bin"))
     poke_lc(lab["ENEMY_DATA_BASE"], read("edata.bin"))
+    poke_lc(lab["effects_vol"], bytes((15,)))  # the menu leaves sound on
+    poke_lc(lab["difficulty"], bytes((SKILL,)))
     a2.cpu.pc = lab["start"]
     return a2
 
 
 ROM_READ = 0xC65C  # Disk II boot ROM, slot 6: read a sector, then jmp $0801
+MENU_START = 0x6000
+RETURN = 0x0D
+SKILL = 1  # Hurt me plenty, the menu's starting item
+
+
+class Disk:
+    """The machine booting doomapple.dsk: the ROM's sector read is modelled, the rest runs."""
+
+    def __init__(self, lab):
+        self.lab = lab
+        self.image = (OUT.parent / "doomapple.dsk").read_bytes()
+        self.reads = 0
+        a2 = self.a2 = A2()
+        a2.mem = Checked(lab, (OUT / "store.bin").stat().st_size)
+        a2.cpu.memory = a2.mem
+        a2.mem.cycles = lambda: a2.cpu.processorCycles
+        a2.mem.checking = False
+        for p in range(self.image[offset(0, 0)]):  # the sectors the ROM loads
+            a2.mem.main[0x0800 + 256 * p:0x0900 + 256 * p] = self.image[offset(0, p):offset(0, p) + 256]
+        a2.mem.main[0x2B] = a2.cpu.x = 0x60
+        a2.cpu.pc = 0x0801
+
+    def run(self, cycles: int, target: int | None = None) -> bool:
+        """Run for `cycles`, or until the pc is at `target` on the main side."""
+        cpu, mem = self.a2.cpu, self.a2.mem
+        end = cpu.processorCycles + cycles
+        while cpu.processorCycles < end:
+            if cpu.pc == ROM_READ:
+                main = mem.main
+                track, sector, buf = main[0x41], main[0x3D], main[0x26] | main[0x27] << 8
+                if mem.halftrack != track * 2:
+                    sys.exit(f"read of track {track} with the head at half track {mem.halftrack}")
+                o = offset(track, sector)
+                main[buf:buf + 256] = self.image[o:o + 256]
+                main[0x27] += 1
+                main[0x3D] += 1
+                self.reads += 1
+                cpu.pc = 0x0801 if main[0x3D] >= main[0x800] else ROM_READ
+                continue
+            cpu.step()
+            if cpu.pc == target and not mem.ramrd:
+                return True
+        return False
+
+    def press(self, code: int):
+        mem = self.a2.mem
+        mem.key, mem.key_down = code | 0x80, True
+        self.run(6 * FRAME_CYCLES)
+        mem.key, mem.key_down = code, False
+        self.run(70 * FRAME_CYCLES)  # time to repaint
+
+    def to_menu(self):
+        if not self.run(20_000_000, MENU_START):
+            sys.exit(f"loader did not reach the menu, pc=${self.a2.cpu.pc:04X}")
+        want = (OUT / "menu.bin").read_bytes()
+        if bytes(self.a2.mem.main[MENU_START:MENU_START + len(want)]) != want:
+            sys.exit("booted, but menu.bin is not intact in memory")
+        print(f"menu loaded: {self.reads} sectors read")
+        self.run(3_000_000)  # draws itself
+
+    def to_game(self) -> A2:
+        """From the game having been asked for: run the loader to the game's entry and check it."""
+        lab, cpu, mem = self.lab, self.a2.cpu, self.a2.mem
+        if not self.run(30_000_000, lab["start"]):
+            sys.exit(f"loader did not reach the game, pc=${cpu.pc:04X}")
+        for name, bank, seg in (("low", mem.main, "seg_lo"), ("main", mem.main, "seg_main"),
+                                ("aux", mem.aux, "seg_aux"), ("store", mem.aux, "STORE_BASE")):
+            want = (OUT / f"{name}.bin").read_bytes()
+            if bytes(bank[lab[seg]:lab[seg] + len(want)]) != want:
+                sys.exit(f"booted, but {name}.bin is not intact in memory")
+        want = (OUT / "store2.bin").read_bytes()
+        card = bytes(mem.lc[1][0]) + bytes(mem.lc[1][2])  # $D000, then $E000 up
+        if card[:len(want)] != want:
+            sys.exit("booted, but store2.bin is not intact in the auxiliary language card")
+        print(f"game loaded: {self.reads} sectors read, segments intact, "
+              f"skill {mem.lc[0][0][lab['difficulty'] - 0xD000]}")
+        mem.pc = lambda: cpu.pc
+        mem.checking = True
+        return self.a2
 
 
 def boot_disk(lab) -> A2:
-    """Boot build/a2/doomapple.dsk: the ROM's sector read is modelled, the loader is real."""
-    image = (OUT.parent / "doomapple.dsk").read_bytes()
-    store_len = (OUT / "store.bin").stat().st_size
-    a2 = A2()
-    a2.mem = Checked(lab, store_len)
-    a2.cpu.memory = a2.mem
-    a2.mem.cycles = lambda: a2.cpu.processorCycles
-    cpu, mem = a2.cpu, a2.mem
-    mem.checking = False
-    for p in range(image[offset(0, 0)]):  # the sectors the ROM loads
-        mem.main[0x0800 + 256 * p:0x0900 + 256 * p] = image[offset(0, p):offset(0, p) + 256]
-    mem.main[0x2B] = cpu.x = 0x60
-    cpu.pc = 0x0801
-    reads = 0
-    for _ in range(20_000_000):
-        if cpu.pc == ROM_READ:
-            main = mem.main
-            track, sector, buf = main[0x41], main[0x3D], main[0x26] | main[0x27] << 8
-            if mem.halftrack != track * 2:
-                sys.exit(f"read of track {track} with the head at half track {mem.halftrack}")
-            o = offset(track, sector)
-            main[buf:buf + 256] = image[o:o + 256]
-            main[0x27] += 1
-            main[0x3D] += 1
-            reads += 1
-            cpu.pc = 0x0801 if main[0x3D] >= main[0x800] else ROM_READ
-            continue
-        cpu.step()
-        if cpu.pc == lab["start"] and not mem.ramrd:
-            for name, bank, seg in (("low", mem.main, "seg_lo"), ("main", mem.main, "seg_main"),
-                                    ("aux", mem.aux, "seg_aux"), ("store", mem.aux, "STORE_BASE")):
-                want = (OUT / f"{name}.bin").read_bytes()
-                if bytes(bank[lab[seg]:lab[seg] + len(want)]) != want:
-                    sys.exit(f"booted, but {name}.bin is not intact in memory")
-            want = (OUT / "store2.bin").read_bytes()
-            card = bytes(mem.lc[1][0]) + bytes(mem.lc[1][2])  # $D000, then $E000 up
-            if card[:len(want)] != want:
-                sys.exit("booted, but store2.bin is not intact in the auxiliary language card")
-            print(f"booted: {reads} sectors read, segments intact")
-            mem.pc = lambda: cpu.pc
-            mem.checking = True
-            return a2
-    sys.exit(f"loader did not reach the game, pc=${cpu.pc:04X}")
+    """Boot the disk and take New game, episode 1, the default skill."""
+    disk = Disk(lab)
+    disk.to_menu()
+    for _ in range(3):
+        disk.press(RETURN)
+    return disk.to_game()
 
 
 def where(lab, pc, aux) -> str:

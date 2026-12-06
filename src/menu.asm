@@ -17,7 +17,7 @@ BOX_VGAP	= 1			; empty rows inside box top/bottom
 CURSOR_GAP	= 1			; blank cols between skull and text
 CURSOR_CELLS	= 3			; 24px skull slot
 BAR_TOP		= 0			; Doom logo is flush with the top
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM != PLAT_BBC {
 BAR_ROWS	= 7			; mode-E logo rows; matches MENU_TITLE_ROWS
 BRAND_KEEP_ROWS	= 7			; rows 0..6 are the logo; skip on repaint
 HINT_ROW	= 23
@@ -43,8 +43,13 @@ COL_PANEL_INK_A8 = 7			; mode 2 ink is PF1 luminance on the paper hue: lum C on 
 COL_TITLE_INK	= 11			; dark grey DOOM letters in the bar
 HINT_KEY_COL	= 11			; dark grey key glyphs
 STORY_BG	= 0			; black around story panel
+!if PLATFORM = PLAT_A2 {
+STORY_BOX	= 9			; brown panel, as the menu box
+STORY_TEXT	= 7			; yellow text
+} else {
 STORY_BOX	= 7			; yellow story panel
 STORY_TEXT	= 0			; black story text
+}
 STORY_GREY_TOP	= BRAND_KEEP_ROWS + 1	; panel area starts one row below brand
 MARK_CARET	= $1e			; !scr "^" — toggle monospaced span, not drawn
 FONT_GAP	= 1			; pixels after each glyph
@@ -68,10 +73,10 @@ UI_SELECT	= 16
 UI_ESC		= 32
 
 ptr_l		= $fb
-!if PLATFORM = PLAT_A8 {
-ptr_h		= $fc
-} else {
+!if PLATFORM = PLAT_BBC {
 ptr_h		= $f4			; $FC is the MOS IRQ A-save
+} else {
+ptr_h		= $fc
 }
 ui_str_l	= $f9
 ui_str_h	= $fa
@@ -89,7 +94,11 @@ aux_l		= $fd
 aux_h		= $fe
 ; mouse_en is $cd in mem.asm. $38 is dt_ms once GAME is running.
 
+!if PLATFORM = PLAT_A2 {
+*= $6000				; a2boot.asm loads and enters here
+} else {
 *= LOCODE_BASE
+}
 	jmp run_menu
 
 run_menu
@@ -226,6 +235,20 @@ menu_esc
 	rts
 
 menu_vol_input
+!if PLATFORM = PLAT_A2 {
+	lda menu_item
+	bne +
+	lda #UI_RIGHT
+	ora #UI_LEFT
+	and ui_pressed
+	bne sound_toggle
++	rts
+sound_toggle
+	lda effects_vol
+	eor #15
+	sta effects_vol
+	jmp sync_redraw
+} else {
 	lda menu_item
 	beq .mvi_vol
 !if PLATFORM = PLAT_BBC {
@@ -261,6 +284,7 @@ menu_vol_input
 	jmp vol_fx_inc
 .mvi_o
 	rts
+}
 
 vol_fx_inc
 	inc effects_vol
@@ -298,6 +322,9 @@ mouse_toggle
 	jmp sync_redraw
 
 sync_mouse_string
+!if PLATFORM = PLAT_A2 {
+	rts				; no mouse item
+}
 !if PLATFORM = PLAT_BBC {
 	ldx #2
 	lda joy_en
@@ -350,6 +377,22 @@ sync_vol_strings
 	rts
 } else {
 sync_vol_strings
+!if PLATFORM = PLAT_A2 {
+	ldx #2				; "On " / "Off" after "Sound "
+	lda effects_vol
+	beq .soff
+-	lda str_mon,x
+	sta str_fx_vol+6,x
+	dex
+	bpl -
+	rts
+.soff
+-	lda str_moff,x
+	sta str_fx_vol+6,x
+	dex
+	bpl -
+	rts
+}
 	lda #<str_fx_vol
 	sta ptr_l
 	lda #>str_fx_vol
@@ -435,6 +478,10 @@ menu_select
 	cmp #3
 	bne .ms_stay
 	lda menu_item
+!if PLATFORM = PLAT_A2 {
+	bne .ms_stay
+	jsr sound_toggle
+}
 !if PLATFORM = PLAT_BBC {
 	cmp #2
 	bne +
@@ -591,16 +638,24 @@ next_menu
 	!byte NM_START, NM_START, NM_START, NM_BACK, 0, 0, 0, 0
 !if PLATFORM = PLAT_BBC {
 	!byte 3, 3, 3, NM_BACK, 0, 0, 0, 0
-} else {
+}
+!if PLATFORM = PLAT_A8 {
 	!byte 3, 3, NM_BACK, 0, 0, 0, 0, 0
+}
+!if PLATFORM = PLAT_A2 {
+	!byte 3, NM_BACK, 0, 0, 0, 0, 0, 0
 }
 	!byte NM_JUKE, NM_JUKE, NM_JUKE, NM_BACK, 0, 0, 0, 0
 
 menu_sizes
 !if PLATFORM = PLAT_BBC {
 	!byte 7 - (1 - JUKEBOX), 4, 4, 4, 4
-} else {
+}
+!if PLATFORM = PLAT_A8 {
 	!byte 7 - (1 - JUKEBOX), 4, 4, 3, 4
+}
+!if PLATFORM = PLAT_A2 {
+	!byte 7 - (1 - JUKEBOX), 4, 4, 2, 4
 }
 
 ; --- drawing ---------------------------------------------------------------
@@ -916,7 +971,7 @@ show_story_screen
 
 	lda #STORY_BOX				; yellow panel
 	sta cell_bg
-	lda #0					; black text
+	lda #STORY_TEXT				; black text
 	sta ui_text_col
 	lda #0
 	sta pr_setcol
@@ -947,7 +1002,10 @@ show_story_screen
 	tax
 
 	lda box_left
-
+!if PLATFORM = PLAT_A2 {
+	clc
+	adc #1				; inside the panel's border
+}
 	jsr print_marked
 	jsr str_skip
 	ldx tmp4
@@ -1006,6 +1064,10 @@ calc_text_box
 	lsr
 	ror pix_max_l
 
+!if PLATFORM = PLAT_A2 {
+	inc pix_max_l			; one blank cell inside each side of the panel
+	inc pix_max_l
+}
 	lda #40
 	sec
 	sbc pix_max_l
@@ -1799,8 +1861,12 @@ str_e2		!scr "The shores of hell",0
 str_e3		!scr "Inferno",0
 !if PLATFORM = PLAT_BBC {
 str_fx_vol	!scr "Audio volume   15",0
-} else {
+}
+!if PLATFORM = PLAT_A8 {
 str_fx_vol	!scr "Audio volume 15",0
+}
+!if PLATFORM = PLAT_A2 {
+str_fx_vol	!scr "Sound On ",0
 }
 
 !if PLATFORM = PLAT_BBC {
@@ -1846,8 +1912,12 @@ menu_str_lo
 	!byte 0, 0, 0, 0
 !if PLATFORM = PLAT_BBC {
 	!byte <str_fx_vol, <str_mouse, <str_joy, <str_back
-} else {
+}
+!if PLATFORM = PLAT_A8 {
 	!byte <str_fx_vol, <str_mouse, <str_back, 0
+}
+!if PLATFORM = PLAT_A2 {
+	!byte <str_fx_vol, <str_back, 0, 0
 }
 	!byte 0, 0, 0, 0
 	!byte <str_trk1, <str_trk2, <str_trk3, <str_back
@@ -1865,8 +1935,12 @@ menu_str_hi
 	!byte 0, 0, 0, 0
 !if PLATFORM = PLAT_BBC {
 	!byte >str_fx_vol, >str_mouse, >str_joy, >str_back
-} else {
+}
+!if PLATFORM = PLAT_A8 {
 	!byte >str_fx_vol, >str_mouse, >str_back, 0
+}
+!if PLATFORM = PLAT_A2 {
+	!byte >str_fx_vol, >str_back, 0, 0
 }
 	!byte 0, 0, 0, 0
 	!byte >str_trk1, >str_trk2, >str_trk3, >str_back
@@ -1882,15 +1956,25 @@ menu_str_hi
 
 !source "a8menuhw.asm"
 !source "a8music.asm"
-} else {
+}
+!if PLATFORM = PLAT_BBC {
 !source "bbc/bbcmenuhw.asm"
 !source "bbc/bbcmusic.asm"
+}
+!if PLATFORM = PLAT_A2 {
+!source "a2/a2menuhw.asm"
 }
 
 
 end_menu = *
 
+!if PLATFORM = PLAT_A2 {
+	!if  end_menu > $c000 {
+		!error "Menu runs into I/O; end=$", end_menu
+	}
+} else {
 	!if  end_menu >= MUS_BSS {
 		!error "Menu overlaps the music state / ring (A8: $6F00-$7FFF, bitmap at $8000); end=$", end_menu
 	}
+}
 

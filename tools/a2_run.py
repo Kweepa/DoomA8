@@ -28,6 +28,7 @@ class A2Memory:
         self.lc_read = self.lc_write = False
         self.lc_bank2 = False
         self.page2 = self.hires = self.store80 = self.text = False
+        self.dhires = self.col80 = False
         self.key = 0
         self.key_down = False
         self.buttons = [False, False]
@@ -73,6 +74,10 @@ class A2Memory:
             name = {0: "text", 2: None, 4: "page2", 6: "hires"}[(a & 7) & ~1]
             if name:
                 setattr(self, name, on)
+        elif a in (0xC05E, 0xC05F):
+            self.dhires = a == 0xC05E
+        elif write and a in (0xC00C, 0xC00D):
+            self.col80 = a == 0xC00D
         elif write and a <= 0xC00F:
             on = bool(a & 1)
             name = {0: "store80", 2: "ramrd", 4: "ramwrt", 8: "altzp"}.get(a & 0xE)
@@ -164,6 +169,29 @@ def hgr_line_addr(y: int) -> int:
 
 # (high bit, column parity) -> colour of a lone lit dot
 HUES = {(0, 0): (255, 68, 253), (0, 1): (20, 245, 60), (1, 0): (20, 207, 253), (1, 1): (255, 106, 60)}
+
+
+# the sixteen colours as tools/a2_menu.py takes them
+DHGR_RGB = [(0, 0, 0), (221, 0, 51), (0, 0, 153), (221, 34, 221), (0, 119, 34), (85, 85, 85), (34, 34, 255),
+            (102, 170, 255), (136, 85, 0), (255, 102, 0), (170, 170, 170), (255, 153, 136), (17, 221, 0),
+            (255, 255, 0), (68, 255, 153), (255, 255, 255)]
+
+
+def dhgr_png(mem: A2Memory, path: Path | str, scale: int = 2):
+    """Colour render of double hi-res page 1: each four dots (column aligned) are one pixel."""
+    from PIL import Image
+
+    img = Image.new("RGB", (560, 192))
+    for y in range(192):
+        at = 0x2000 + hgr_line_addr(y)
+        dots = [bank[at + col] >> i & 1 for col in range(40) for bank in (mem.aux, mem.main) for i in range(7)]
+        for x in range(0, 560, 4):
+            c = 0
+            for d in range(x, x + 4):
+                c |= dots[d] << ((d + 1) & 3)
+            for d in range(x, x + 4):
+                img.putpixel((d, y), DHGR_RGB[c])
+    img.resize((280 * scale, 192 * scale), Image.BOX).save(path)
 
 
 def hgr_png(mem: A2Memory, path: Path | str, page2: bool = False, scale: int = 3):

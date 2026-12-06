@@ -1,0 +1,31 @@
+Doom is a trademark of
+id software llc/zenimax media inc.
+
+Unofficial apple iie fan port
+created by steve mccrea in 2026.
+
+Not affiliated with or endorsed
+by id software or zenimax.
+
+For non-commercial/fan use only.
+^
+Doom was created by john carmack,
+john romero, dave taylor,
+adrian carmack, kevin cloud,
+sandy petersen, jay wilbur, and
+shawn green, with additional support
+from tom hall, bobby prince, paul
+radek, gregor punchatz, american
+mcgee and donna jackson.
+^
+Design and technical direction
+by steve mccrea.
+Programming by claude sonnet.
+
+Acme assembler by marco baye.
+Applewin emulator by its many
+contributors.
+
+Thanks y'all!
+
+Dooma2e v1.0, built 6 Dec 2026

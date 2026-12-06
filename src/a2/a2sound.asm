@@ -4,7 +4,7 @@
 ; a data byte, and the game stands still meanwhile (about 5 ms a byte, 15 to 250 ms an
 ; effect). It does not poll the time base: the stop is not game time (at most one tick is
 ; counted for it), and no held input builds up. apply_show calls it once a frame. Only the highest-priority effect queued since
-; the last call is played. No volume. The explosion, switch, door-open and pickup sounds
+; the last call is played. No volume; effects_vol = 0 (menu: Sound Off) mutes. The explosion, switch, door-open and pickup sounds
 ; are worth a longer stop: each byte is played SPK_LONG times, about the other ports' 17 ms tick.
 ; A data byte is a POKEY AUDF: f = 63921 / (2 * (AUDF + 1)), so on this machine half a
 ; period is 16 * (AUDF + 1) cycles. 0 = a silent step.
@@ -84,6 +84,8 @@ a2_play
 	dex
 	bpl -
 	sta spk_i
+	lda effects_vol
+	beq .rts
 .step
 	ldy spk_i
 	cpy spk_n
@@ -150,6 +152,8 @@ a2_death_wait
 ; Once per tick: the rumbles, which have no data to play through.
 a2_sound
 	lda spk_on
+	beq .quiet_rts
+	lda effects_vol
 	beq .quiet_rts
 	; fall through
 

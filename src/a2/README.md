@@ -3,8 +3,9 @@
 Enhanced IIe, 128K. Port of the BBC build (`PLATFORM = 3`). View 96x128 fat pixels in hi-res (not to be
 made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in AppleWin.
 
-**State (2026-12-05): Phase 3 started.** `doomapple.dsk` boots into E1M1. Doors, enemies and level
-advance checked in AppleWin. Sound effects checked in the model only (not heard). No quicksave or menu.
+**State (2026-12-05):** `doomapple.dsk` boots into the menu; choosing a skill loads the game. Doors,
+enemies, level advance and sound checked in AppleWin. The menu is checked in the model only. No menu
+music, stats or map cards, quicksave.
 
 Controls: a joystick is required. Stick moves and turns, button 0 (Open-Apple) fires, button 1
 (Closed-Apple) turns left / right into strafe, keys 1-5 pick weapons. There are no movement keys: the
@@ -19,17 +20,34 @@ run-a2.bat
 
 | segment | where | bytes | free |
 |---|---|---|---|
-| low (line, clear) | main `$1540-$1FFF` | 2,610 | 142 |
-| main | `$6000-$BFFF` | 24,017 | 559 |
+| low (line, clear) | main `$1540-$1FFF` | 2,630 | 122 |
+| main | `$6000-$BFFF` | 24,046 | 530 |
 | aux (game logic) | auxiliary `$2000-$5FFF` | 14,393 | 1,991 |
-| thunks | language card `$DF00-$E3FF` | 1,094 | 186 |
+| thunks | language card `$DF00-$E3FF` | 1,106 | 174 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
 
-90 targets, 43 calls from main and 132 from aux go through thunks, patched in by `build_a2.py`.
+91 targets, 43 calls from main and 132 from aux go through thunks, patched in by `build_a2.py`.
 The level store holds the shared prefix, the four enemy banks and all 8 levels in two regions: auxiliary
 `$6000-$BFFF` (745 bytes free) and the auxiliary language card, `$D000-$FFFF` bank 1 (2,154 free).
 `LoadPrg` reads with ALTZP on around each load, which also serves the main-memory addresses; the boot
 loader copies the card chunk the same way. All levels and banks load intact in the model.
+
+## Menu (`menu.asm`, `a2menuhw.asm`)
+
+The shared menu as a program of its own at `$6000` (17.6K), in double hi-res: the A8's 40x24 layout, a
+cell being one auxiliary and one main byte. The loader brings in only this; choosing a skill blanks the
+screen and loads the whole game over it. `tools/a2_menu.py` makes the logo (50 colour pixels wide),
+font, cursor and colour patterns; text is `gen_menu_text.py --a2` (overrides in `a2/text/`).
+
+Arrows or stick move, Return / Space / button 0 select, Esc / button 1 go back. Options is Sound On /
+Off only (`effects_vol` 15 / 0). `difficulty` and `effects_vol` pass to the game in the language card.
+At the end of the episode the game reboots the disk (slot 6) with a signature, and the menu shows the
+ending pages. A long text page takes about a second to draw.
+
+The logo is the art with its blues and fire lifted onto bright ramps (as the Amstrad one), then Floyd-Steinberg to
+sixteen colours. The strapline is
+drawn ahead of time in the Doom font, white on black (`menuhint.bin`). Text pages keep one blank cell inside
+the panel on every side. Text is the UI font with each pixel two dots, so thin strokes show colour fringes.
 
 ## Enemies
 
@@ -70,7 +88,7 @@ A burst per tick was tried first: everything sounded like the 60 Hz tick. Now `a
 highest-priority effect queued in the frame, whole and in one run, about 5 ms a data byte (pistol
 45 ms, shotgun 84 ms, baron sight 212 ms), and the game waits. No ticks are counted meanwhile (at
 most one afterwards), so nothing jumps forward. The chainsaw
-and a moving elevator give a few random clicks a tick. No volume control.
+and a moving elevator give a few random clicks a tick. No volume, only the menu's on / off.
 
 The explosion, switch, door-open and pickup sounds play each byte `SPK_LONG` (3) times, near the other ports'
 17 ms tick: door about 260 ms, explosion 212 ms, item pickup 249 ms, switch 46 ms. The exit switch plays its sound before the
@@ -87,24 +105,27 @@ orange. Painting both pages takes 40-50 ms, so nothing in combat does it.
 
 ## Disk
 
-`a2boot.asm` is two sectors, running at `$0400`. It loads the memory image from track 1 on with the
-boot ROM's sector read, staging each track in hi-res page 2 (`$4000`). Page `$08` is loaded last: the ROM compares its sector count with `$0800` and
+`a2boot.asm` is three sectors, running at `$0400`, and stays resident. At boot it loads the menu from
+track 1 (5 tracks); the menu jumps to `LOAD_GAME` (`$0480`), which loads the game from the next track on
+(21 tracks). 8 tracks are free. Sectors are read with the boot ROM's routine, each track staged in
+hi-res page 2 (`$4000`). Page `$08` is loaded last: the ROM compares its sector count with `$0800` and
 returns through `$0801`.
 
 ## Not done
 
-- Disk code (quicksave) has to fit in main's 559 bytes. If it does not, the weapon art (about 2K)
+- Disk code (quicksave) has to fit in main's 530 bytes. If it does not, the weapon art (about 2K)
   moves to aux.
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
 - Hooks marked STUB in `a2stubs.asm` / `a2auxstubs.asm`.
-- The DHGR half of aux (`$2000-$3FFF`) overlaps the aux code, so the menu and the intermission cards
-  will reload the game from disk.
+- Menu music.
+- The DHGR half of aux (`$2000-$3FFF`) overlaps the aux code, so the intermission cards cannot be double
+  hi-res without reloading it.
 
 ## Tools
 
-`a2_run.py` is a py65 IIe model. `a2_game.py` runs the build in it and stops on any access outside what
-is loaded on the side in use. Phase 0:
+`a2_run.py` is a py65 IIe model. `a2_game.py` runs the build in it (`--disk` goes through the loader and
+menu) and stops on any access outside what is loaded on the side in use. Phase 0:
 
 ```bat
 python tools\bbc_prof.py --lines build\a2\bbclines.json

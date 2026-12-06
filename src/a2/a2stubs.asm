@@ -42,6 +42,20 @@ apply_show
 wait_draw_free
 	rts
 
+; Back to the menu: boot the disk again. The signature tells the loader (a2boot.asm) to
+; have the menu show the ending pages.
+a8_reboot_menu
+	lda game_complete
+	cmp #1
+	bne +
+	lda #$5a
+	sta game_complete
+	lda #$a5
+	sta difficulty
++	lda $c082			; ROM
+	sta $c051			; text
+	jmp $c600			; slot 6
+
 ; --- STUBS -------------------------------------------------------------------
 a8_nmi_on
 bbc_nmi_off
@@ -53,7 +67,6 @@ fill_colour
 st_time_tick				; level stats
 bbc_level_stats
 bbc_map_card
-a8_reboot_menu				; menu
 a8_bind_tabs				; tables are loaded in place
 	rts
 
