@@ -894,6 +894,10 @@ ledge_unstick
 ; Call after update_floor. Landing: snap, maybe take_damage(FALL_DAMAGE).
 ; Step-up: rise <= STEP_UP snaps (SOUND_OOF at exactly 2, unless elevator).
 ; ------------------------------------------------------------------
+; Death camera: the dead eye drops to floor + 1 (take_damage leaves floor_y 2 low). Where there is room
+; (not the BBC: its code bank is full) it also bounces, each landing keeping half the speed.
+DEATH_BOUNCE	= PLATFORM != PLAT_BBC
+DEATH_V_MIN	= $18			; bounce speed (8.8 / tick) below this settles
 update_fall
 	lda pl_falling
 	bne .ufl_air
@@ -982,6 +986,10 @@ update_fall
 	lda cam_yh
 	sbc fall_vh
 	sta cam_yh
+!if DEATH_BOUNCE {
+	lda fall_vh
+	bmi .ufl_tick			; rising (a death bounce)
+}
 	sec
 	lda cam_yh
 	sbc #EYE_HEIGHT			; feet
@@ -993,6 +1001,10 @@ update_fall
 .ufl_ticks_done
 	lda proc_tmp0
 	sta fall_acc
+!if DEATH_BOUNCE {
+	lda fall_vh
+	bmi .ufl_rts			; rising
+}
 	; overshoot / floor rose to meet us
 	sec
 	lda cam_yh
@@ -1004,6 +1016,27 @@ update_fall
 
 .ufl_land
 	jsr sync_eye
+!if DEATH_BOUNCE {
+	lda player_hp
+	bne .ufl_down
+	lsr fall_vh			; dead: the eye bounces, keeping half the speed, until that is below DEATH_V_MIN
+	ror fall_vl
+	lda fall_vh
+	bne .ufl_bounce
+	lda fall_vl
+	cmp #DEATH_V_MIN
+	bcc .ufl_down
+.ufl_bounce
+	sec
+	lda #0
+	sbc fall_vl
+	sta fall_vl
+	lda #0
+	sbc fall_vh
+	sta fall_vh
+	rts
+}
+.ufl_down
 	lda #0
 	sta pl_falling
 	sta fall_vl

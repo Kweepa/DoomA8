@@ -1025,14 +1025,25 @@ take_damage
 	lda #SOUND_PLPAIN
 	jmp play_sound
 .td_death
-	lda #SOUND_PLDETH
-	jsr play_sound
-	jmp death_restart
+	dec floor_y			; the eye drops to floor + 1 and bounces (update_fall, doom_main);
+	dec floor_y			; update_floor no longer runs, and landing is at floor_y + EYE_HEIGHT
+	lda pl_falling			; an airborne eye keeps its speed
+	bne +
+	lda #1
+	sta pl_falling
+	lda #0
+	sta fall_vl
+	sta fall_vh
+	sta fall_acc
++	lda #SOUND_PLDETH
+	jmp play_sound
 td_saved	!byte 0
 sg_hit		!byte 0
 
 ; Tick red border; IRQ publishes vic_border.
 update_hurt_flash
+	lda player_hp
+	beq .uhf_rts			; dead: the flash holds through the fall
 	lda hurt_flash_l
 	ora hurt_flash_h
 	beq .uhf_rts

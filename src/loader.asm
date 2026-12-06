@@ -1036,7 +1036,8 @@ game_zp_init
 	rts
 
 ; Player died: freeze, wait for scream + 1s, starting loadout, reload this map.
-PL_DEATH_WAIT_MS	= 1000
+PL_DEATH_WAIT_MS	= 1000			; GBC; the 6502 ports count frames
+PL_DEATH_FRAMES	= 50			; about a second on the floor, after the scream
 
 death_restart
 	ldx #$ff
@@ -1050,27 +1051,14 @@ death_restart
 .dw_sfx
 	lda sfx_index
 	bpl .dw_sfx
-	lda #0
-	sta death_wait_l
-	sta death_wait_h
+	ldx #PL_DEATH_FRAMES
 .dw_hold
 	lda frame_flag
 .dw_hold_f
 	cmp frame_flag
 	beq .dw_hold_f
-	clc
-	lda death_wait_l
-	adc sample_ms
-	sta death_wait_l
-	lda death_wait_h
-	adc #0
-	sta death_wait_h
-	cmp #>PL_DEATH_WAIT_MS
-	bcc .dw_hold
-	bne .dw_go
-	lda death_wait_l
-	cmp #<PL_DEATH_WAIT_MS
-	bcc .dw_hold
+	dex
+	bne .dw_hold
 }
 .dw_go
 	sei

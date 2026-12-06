@@ -30,13 +30,13 @@ hud_rows
 
 ; --- side strips -------------------------------------------------------------
 ; The A8's border colour: byte columns 0-5 and 34-39 beside the view go green while the
-; radsuit runs, and orange for the player's death. Both pages, written only when the colour
+; radsuit runs. Both pages, written only when the colour
 ; changes (about 40 ms), so not for the hurt flash: that is the paper (a2leaves.asm).
 ; Columns 0 and 34 are even.
 BORD_N		= VP_COL			; byte columns a side
 BORD_RIGHT	= VP_COL + VP_BYTES
 
-bord_even	!byte $00, $aa, $2a		; black, orange, green: even byte columns
+bord_even	!byte $00, $aa, $2a		; black, orange (unused), green: even byte columns
 bord_odd	!byte $00, $d5, $55
 bord_now	!byte 0
 bord_pair	!byte 0, 0

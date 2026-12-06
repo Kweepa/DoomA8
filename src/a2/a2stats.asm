@@ -93,7 +93,7 @@ a2_hud_dirty
 	dex
 	bpl -
 }
-	lda #0
+	lda #$ff			; unknown: a2_border redraws them
 	sta bord_now
 	rts
 

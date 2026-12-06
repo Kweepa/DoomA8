@@ -70,7 +70,10 @@ main
 	jsr draw_rockets
 	jsr draw_explosion
 
+	lda player_hp
+	beq +				; dead: no weapon
 	jsr stamp_view
++
 
 
 	lda draw_buf
@@ -95,6 +98,13 @@ main
 	eor #1
 	sta draw_buf
 	jsr set_draw_ptrs
+	lda player_hp
+	bne .alive
+	jsr update_fall			; dead: the world is frozen while the eye drops and bounces
+	lda pl_falling
+	bne .dead_tail
+	jmp death_restart		; settled: scream, hold, reload
+.alive
 	jsr read_input
 	jsr apply_cheats
 	jsr update_weapon
@@ -118,6 +128,7 @@ main
 	ldy #PROF_UPDATE
 	jsr prof_add_bucket
 }
+.dead_tail
 !if PLATFORM >= PLAT_BBC {
 	jsr face_tick
 }
