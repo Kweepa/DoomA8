@@ -73,6 +73,8 @@ mod_a2sound
 !source "a2/a2sound.asm"
 mod_a2hud
 !source "a2/a2hud.asm"
+mod_a2stats
+!source "a2/a2stats.asm"
 mod_stubs
 !source "a2/a2stubs.asm"
 mod_cube
@@ -104,6 +106,10 @@ mod_elevator
 !source "elevator.asm"
 mod_door
 !source "door.asm"
+mod_auxstats
+!source "a2/a2auxstats.asm"
+mod_auxmap
+!source "a2/a2auxmap.asm"
 mod_auxstubs
 !source "a2/a2auxstubs.asm"
 seg_aux_end

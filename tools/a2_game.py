@@ -39,7 +39,8 @@ class Checked(A2Memory):
         self.checking = True
         tables = (lab["sqlo"], lab["A2_TABLES_END"])
         self.aux_ok = [tables, (lab["seg_aux"], lab["seg_aux_end"]),
-                       (lab["STORE_BASE"], lab["STORE_BASE"] + store_len)]
+                       (lab["STORE_BASE"], lab["STORE_BASE"] + store_len),
+                       (lab["MAP_A"], lab["MAP_A"] + 0x600), (lab["MAP_B"], lab["A2_TABLES_END"] + 0xAC0)]
         self.main_ok = [tables, (lab["seg_lo"], lab["seg_lo_end"]), (lab["seg_main"], lab["seg_main_end"])]
 
     def __getitem__(self, a):
@@ -70,6 +71,8 @@ def load(lab) -> A2:
     a2.load(lab["seg_main"], read("main.bin"))
     a2.load(lab["seg_aux"], read("aux.bin"), aux=True)
     a2.load(lab["STORE_BASE"], store, aux=True)
+    a2.load(lab["MAP_A"], read("a2map_a.bin"), aux=True)
+    a2.load(lab["MAP_B"], read("a2map_b.bin"), aux=True)
     mem = a2.mem
     mem.lc_read = mem.lc_write = True
 
@@ -156,7 +159,8 @@ class Disk:
         if not self.run(30_000_000, lab["start"]):
             sys.exit(f"loader did not reach the game, pc=${cpu.pc:04X}")
         for name, bank, seg in (("low", mem.main, "seg_lo"), ("main", mem.main, "seg_main"),
-                                ("aux", mem.aux, "seg_aux"), ("store", mem.aux, "STORE_BASE")):
+                                ("aux", mem.aux, "seg_aux"), ("store", mem.aux, "STORE_BASE"),
+                           ("a2map_a", mem.aux, "MAP_A"), ("a2map_b", mem.aux, "MAP_B")):
             want = (OUT / f"{name}.bin").read_bytes()
             if bytes(bank[lab[seg]:lab[seg] + len(want)]) != want:
                 sys.exit(f"booted, but {name}.bin is not intact in memory")

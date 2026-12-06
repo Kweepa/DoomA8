@@ -1937,7 +1937,8 @@ button:disabled {
 }
 
 /* the CPC screen's extents: lines just outside the picture, covering none of it */
-#im-preview-canvas.cpc {
+#im-preview-canvas.cpc,
+#im-preview-canvas.a2e {
   box-sizing: content-box;
   border-top: 1px solid #f2d36b;
   border-bottom: 1px solid #f2d36b;
@@ -2092,6 +2093,7 @@ button:disabled {
         <div class="toolbar-actions ortho-tabs" role="group" aria-label="Preview screen size">
           <button type="button" id="btn-im-bbc" class="active" title="160×224 wide pixels">BBC</button>
           <button type="button" id="btn-im-cpc" title="160×168 wide pixels">CPC</button>
+          <button type="button" id="btn-im-a2e" title="140×160 fat pixels (Apple IIe map card)">A2E</button>
         </div>
         <div class="preview-frame preview-3d-frame">
           <canvas id="im-preview-canvas"></canvas>
@@ -17240,7 +17242,17 @@ class IntermissionView {
 }
 
 /** Preview screen heights. The BBC picture sets the focal length; a shorter one sees less. */
-const IM_PREVIEW_H = { bbc: 224, cpc: 168 };
+const IM_PREVIEW_H = { bbc: 224, cpc: 168, a2e: 160 };
+/**
+ * Per machine: picture width in pixels, pixel aspect (width/height), and the scale of the BBC picture
+ * (160 wide pixels by 224 lines) onto it. The CPC cuts the BBC view; the Apple IIe card squeezes the
+ * whole BBC picture into 140 fat pixels (a fat pixel is 1.83 lines wide) by 160 lines under its caption.
+ */
+const IM_PREVIEW_GEOM = {
+  bbc: { w: 160, par: 2, sx: 1, sy: 1 },
+  cpc: { w: 160, par: 2, sx: 1, sy: 1 },
+  a2e: { w: 140, par: 256 / 140, sx: 140 / 160, sy: 160 / 224 },
+};
 
 /**
  * Live perspective preview from the positioned intermission camera.
@@ -17254,6 +17266,7 @@ class IntermissionPreviewView {
     this.ctx = canvas.getContext("2d");
     this.opts = opts;
     this.w = 160;
+    this.geom = IM_PREVIEW_GEOM.bbc;
     this.drag = null;
     this.setMachine("bbc");
 
@@ -17294,14 +17307,17 @@ class IntermissionPreviewView {
     canvas.addEventListener("pointerleave", end);
   }
 
-  /** "bbc" or "cpc". Resizes the picture; call draw() after. */
+  /** "bbc", "cpc" or "a2e". Resizes the picture; call draw() after. */
   setMachine(machine) {
     this.machine = IM_PREVIEW_H[machine] ? machine : "bbc";
     this.h = IM_PREVIEW_H[this.machine];
+    this.geom = IM_PREVIEW_GEOM[this.machine];
+    this.w = this.geom.w;
     this.canvas.width = this.w;
     this.canvas.height = this.h;
-    this.canvas.style.aspectRatio = `${this.w * 2} / ${this.h}`;
+    this.canvas.style.aspectRatio = `${this.w * this.geom.par} / ${this.h}`;
     this.canvas.classList.toggle("cpc", this.machine === "cpc");
+    this.canvas.classList.toggle("a2e", this.machine === "a2e");
     this.img = this.ctx.createImageData(this.w, this.h);
   }
 
@@ -17394,8 +17410,9 @@ class IntermissionPreviewView {
 
     const cam = im.layout.camera;
     // Wide pixels (2:1 PAR): horizontal focal is half vertical focal. Same focal on both machines.
-    const fy = imFocalForFov(cam.fov, IM_PREVIEW_H.bbc);
-    const fx = fy * 0.5;
+    const fyBbc = imFocalForFov(cam.fov, IM_PREVIEW_H.bbc);
+    const fy = fyBbc * this.geom.sy;
+    const fx = fyBbc * 0.5 * this.geom.sx;
     const NEAR_Z = 0.15;
     const { forward, right, up } = lookVectors(cam.yaw, cam.pitch);
 
@@ -21291,21 +21308,21 @@ const imPreviewView = new IntermissionPreviewView(document.getElementById("im-pr
 
 const IM_PREVIEW_MACHINE_KEY = "quake64.imPreviewMachine";
 
-/** Intermission camera preview screen: "bbc" (224 lines) or "cpc" (168). */
+/** Intermission camera preview screen: "bbc" (224 lines), "cpc" (168) or "a2e" (160). */
 function setImPreviewMachine(machine) {
   imPreviewView.setMachine(machine);
-  for (const m of ["bbc", "cpc"]) {
+  for (const m of ["bbc", "cpc", "a2e"]) {
     document.getElementById(`btn-im-${m}`).classList.toggle("active", m === imPreviewView.machine);
   }
   document.getElementById("im-preview-hint").textContent =
-    `Drag to aim · 160×${imPreviewView.h} wide px (${imPreviewView.machine.toUpperCase()})`;
+    `Drag to aim · ${imPreviewView.w}×${imPreviewView.h} ${imPreviewView.machine === "a2e" ? "fat" : "wide"} px (${imPreviewView.machine.toUpperCase()})`;
   try {
     localStorage.setItem(IM_PREVIEW_MACHINE_KEY, imPreviewView.machine);
   } catch {
     /* storage unavailable */
   }
 }
-for (const m of ["bbc", "cpc"]) {
+for (const m of ["bbc", "cpc", "a2e"]) {
   document.getElementById(`btn-im-${m}`).addEventListener("click", () => {
     setImPreviewMachine(m);
     imPreviewView.draw();

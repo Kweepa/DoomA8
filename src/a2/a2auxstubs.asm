@@ -8,9 +8,6 @@ bbc_qs_call				; quicksave
 bbc_qs_restore_leaves
 	rts
 
-bbc_trig_enter				; the BBC counts secrets first
-	jmp trig_enter
-
 ; Cheat key reader and tables (cheats.asm is on this side)
 bbc_cheat_key
 	sec

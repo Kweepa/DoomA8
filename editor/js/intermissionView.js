@@ -1754,7 +1754,17 @@ export class IntermissionView {
 }
 
 /** Preview screen heights. The BBC picture sets the focal length; a shorter one sees less. */
-const IM_PREVIEW_H = { bbc: 224, cpc: 168 };
+const IM_PREVIEW_H = { bbc: 224, cpc: 168, a2e: 160 };
+/**
+ * Per machine: picture width in pixels, pixel aspect (width/height), and the scale of the BBC picture
+ * (160 wide pixels by 224 lines) onto it. The CPC cuts the BBC view; the Apple IIe card squeezes the
+ * whole BBC picture into 140 fat pixels (a fat pixel is 1.83 lines wide) by 160 lines under its caption.
+ */
+const IM_PREVIEW_GEOM = {
+  bbc: { w: 160, par: 2, sx: 1, sy: 1 },
+  cpc: { w: 160, par: 2, sx: 1, sy: 1 },
+  a2e: { w: 140, par: 256 / 140, sx: 140 / 160, sy: 160 / 224 },
+};
 
 /**
  * Live perspective preview from the positioned intermission camera.
@@ -1768,6 +1778,7 @@ export class IntermissionPreviewView {
     this.ctx = canvas.getContext("2d");
     this.opts = opts;
     this.w = 160;
+    this.geom = IM_PREVIEW_GEOM.bbc;
     this.drag = null;
     this.setMachine("bbc");
 
@@ -1808,14 +1819,17 @@ export class IntermissionPreviewView {
     canvas.addEventListener("pointerleave", end);
   }
 
-  /** "bbc" or "cpc". Resizes the picture; call draw() after. */
+  /** "bbc", "cpc" or "a2e". Resizes the picture; call draw() after. */
   setMachine(machine) {
     this.machine = IM_PREVIEW_H[machine] ? machine : "bbc";
     this.h = IM_PREVIEW_H[this.machine];
+    this.geom = IM_PREVIEW_GEOM[this.machine];
+    this.w = this.geom.w;
     this.canvas.width = this.w;
     this.canvas.height = this.h;
-    this.canvas.style.aspectRatio = `${this.w * 2} / ${this.h}`;
+    this.canvas.style.aspectRatio = `${this.w * this.geom.par} / ${this.h}`;
     this.canvas.classList.toggle("cpc", this.machine === "cpc");
+    this.canvas.classList.toggle("a2e", this.machine === "a2e");
     this.img = this.ctx.createImageData(this.w, this.h);
   }
 
@@ -1908,8 +1922,9 @@ export class IntermissionPreviewView {
 
     const cam = im.layout.camera;
     // Wide pixels (2:1 PAR): horizontal focal is half vertical focal. Same focal on both machines.
-    const fy = imFocalForFov(cam.fov, IM_PREVIEW_H.bbc);
-    const fx = fy * 0.5;
+    const fyBbc = imFocalForFov(cam.fov, IM_PREVIEW_H.bbc);
+    const fy = fyBbc * this.geom.sy;
+    const fx = fyBbc * 0.5 * this.geom.sx;
     const NEAR_Z = 0.15;
     const { forward, right, up } = lookVectors(cam.yaw, cam.pitch);
 

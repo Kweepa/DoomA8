@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import a2_genmap  # noqa: E402
 import a2_menu  # noqa: E402
 from gen_bbc_face import LOOKS, load as load_face  # noqa: E402
 from genaisymbols import REQUIRED as AI_SYMS  # noqa: E402
@@ -171,6 +172,9 @@ def write_disk(lab: dict[str, int]) -> None:
               (1, lab["sqlo"], tables),
               (1, lab["seg_aux"], read("aux.bin")),
               (1, lab["STORE_BASE"], read("store.bin")),
+              (1, a2_genmap.A_BASE, read("a2map_a.bin")),
+              (1, a2_genmap.B_BASE & 0xFF00, tables[a2_genmap.B_BASE - 0x40 - lab["sqlo"]:a2_genmap.B_BASE - lab["sqlo"]]
+               + read("a2map_b.bin")),  # the page's first 64 bytes are the last of the tables
               (3, AUX_CARD, read("store2.bin")),
               (0, lab["sqlo"] + 256, resident[256:]),
               (0, lab["sqlo"], resident[:256])]
@@ -275,6 +279,7 @@ def assemble() -> None:
     strip_a8_maps()
     convert_sprites()
     hud_assets()
+    a2_genmap.write(OUT)
     assemble_menu()
     assemble_game()
 

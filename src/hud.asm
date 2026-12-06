@@ -12,6 +12,9 @@ init_hud
 	sta st_tl
 	sta st_th
 }
+!if PLATFORM = PLAT_A2 {
+	jsr a2_hud_dirty				; every cell is drawn again (the stats card blanks the screen)
+}
 	; Seven stored rows, 280 bytes. Not sta $0200,x — hi $02 is the
 	; map reloc sentinel. The tail is $0300.
 	lda #<HUD_SCR

@@ -5,7 +5,7 @@ made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in A
 
 **State (2026-12-05):** `doomapple.dsk` boots into the menu; choosing a skill loads the game. Doors,
 enemies, level advance and sound checked in AppleWin. The menu is checked in the model only. No menu
-music, stats or map cards, quicksave.
+music, quicksave. Stats and map cards checked in the model only.
 
 Controls: a joystick is required. Stick moves and turns, button 0 (Open-Apple) fires, button 1
 (Closed-Apple) turns left / right into strafe, keys 1-5 pick weapons. There are no movement keys: the
@@ -21,12 +21,12 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,630 | 122 |
-| main | `$6000-$BFFF` | 24,046 | 530 |
-| aux (game logic) | auxiliary `$2000-$5FFF` | 14,393 | 1,991 |
-| thunks | language card `$DF00-$E3FF` | 1,106 | 174 |
+| main | `$6000-$BFFF` | 24,437 | 139 |
+| aux (game logic) | auxiliary `$2000-$5FFF` | 16,089 | 295 |
+| thunks | language card `$DF00-$E3FF` | 1,166 | 114 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
 
-91 targets, 43 calls from main and 132 from aux go through thunks, patched in by `build_a2.py`.
+96 targets, 43 calls from main and 145 from aux go through thunks, patched in by `build_a2.py`.
 The level store holds the shared prefix, the four enemy banks and all 8 levels in two regions: auxiliary
 `$6000-$BFFF` (745 bytes free) and the auxiliary language card, `$D000-$FFFF` bank 1 (2,154 free).
 `LoadPrg` reads with ALTZP on around each load, which also serves the main-memory addresses; the boot
@@ -92,8 +92,7 @@ and a moving elevator give a few random clicks a tick. No volume, only the menu'
 
 The explosion, switch, door-open and pickup sounds play each byte `SPK_LONG` (3) times, near the other ports'
 17 ms tick: door about 260 ms, explosion 212 ms, item pickup 249 ms, switch 46 ms. The exit switch plays its sound before the
-level loads. The intermission screens do not exist yet; their sounds should call `a2_play` from the
-card loop, at the long length.
+level loads. The level-end cards play theirs through `st_play` (`a2stats.asm`).
 
 Death goes through `a2_death_wait` (scream, then 1 s): the shared wait needs an IRQ and hung here.
 
@@ -102,6 +101,22 @@ Death goes through `a2_death_wait` (scream, then 1 s): the shared wait needs an 
 The hurt flash is orange paper: `clear_draw` swaps its two bytes, at no cost. There is no border colour,
 so the radsuit paints the byte columns beside the view green (`a2_strips`), and death paints them
 orange. Painting both pages takes 40-50 ms, so nothing in combat does it.
+
+## Level-end cards (`a2auxstats.asm`, `a2auxmap.asm`, `a2stats.asm`)
+
+`next_level` calls the BBC's two hooks. Both cards are hi-res, white on black, text at double size in the
+BBC's 20-column layout (rows in units of 8 lines, a glyph is two rows). The logic is on the aux side (the
+BBC's `bbcstats.asm`, mostly as it was); main has the glyph, the waits, `play_sound` + `a2_play` and the
+clear (`a2stats.asm`). Sounds play whole: pistol every 4th count tick, explosion at the end of a count,
+shotgun cock on leaving a card. Fire skips the roll-in, then leaves. `a2_hud_dirty` (from `init_hud`) makes
+the HUD flush redraw every cell afterwards.
+
+Stats: kills / items / secret %, time and par, counted up; E1M8 has none. The map card follows: the BBC's
+pictures (finished level + splats, the new splat, "Entering" + the arrow blinking by page flip). The art is
+`tools/a2_genmap.py` from `ui/intermission/bbc_map.png`: 140 x 160 fat pixels (green white, red orange) as a
+row stream in auxiliary RAM `$0200-$07FF` and `$1540-$1FFF` (two disk chunks), with the node splats, arrows
+and level names. Aux code builds each picture a row at a time in a buffer (stream, then the sprites that
+cover the line) and writes the main screen with RAMWRT off, so almost no main code is spent on it.
 
 ## Disk
 
@@ -113,12 +128,13 @@ returns through `$0801`.
 
 ## Not done
 
-- Disk code (quicksave) has to fit in main's 530 bytes. If it does not, the weapon art (about 2K)
-  moves to aux.
+- Disk code (quicksave) has to fit in main's 139 bytes. It will not: the weapon art (about 2K) moves to aux,
+  or the code goes into aux (`$0200-$07FF` has 6 bytes spare, `$1540-$1FFF` 64, code 295).
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
 - Hooks marked STUB in `a2stubs.asm` / `a2auxstubs.asm`.
 - Menu music.
+- The map card has no "you are here" text (the arrow only): no room in the map data.
 - The DHGR half of aux (`$2000-$3FFF`) overlaps the aux code, so the intermission cards cannot be double
   hi-res without reloading it.
 

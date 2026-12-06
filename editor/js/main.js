@@ -722,21 +722,21 @@ const imPreviewView = new IntermissionPreviewView(document.getElementById("im-pr
 
 const IM_PREVIEW_MACHINE_KEY = "quake64.imPreviewMachine";
 
-/** Intermission camera preview screen: "bbc" (224 lines) or "cpc" (168). */
+/** Intermission camera preview screen: "bbc" (224 lines), "cpc" (168) or "a2e" (160). */
 function setImPreviewMachine(machine) {
   imPreviewView.setMachine(machine);
-  for (const m of ["bbc", "cpc"]) {
+  for (const m of ["bbc", "cpc", "a2e"]) {
     document.getElementById(`btn-im-${m}`).classList.toggle("active", m === imPreviewView.machine);
   }
   document.getElementById("im-preview-hint").textContent =
-    `Drag to aim · 160×${imPreviewView.h} wide px (${imPreviewView.machine.toUpperCase()})`;
+    `Drag to aim · ${imPreviewView.w}×${imPreviewView.h} ${imPreviewView.machine === "a2e" ? "fat" : "wide"} px (${imPreviewView.machine.toUpperCase()})`;
   try {
     localStorage.setItem(IM_PREVIEW_MACHINE_KEY, imPreviewView.machine);
   } catch {
     /* storage unavailable */
   }
 }
-for (const m of ["bbc", "cpc"]) {
+for (const m of ["bbc", "cpc", "a2e"]) {
   document.getElementById(`btn-im-${m}`).addEventListener("click", () => {
     setImPreviewMachine(m);
     imPreviewView.draw();

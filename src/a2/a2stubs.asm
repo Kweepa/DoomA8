@@ -64,9 +64,6 @@ maybe_room_palette
 bbc_blank_screen
 bbc_fail_colour
 fill_colour
-st_time_tick				; level stats
-bbc_level_stats
-bbc_map_card
 a8_bind_tabs				; tables are loaded in place
 	rts
 

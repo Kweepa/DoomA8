@@ -1,0 +1,11 @@
+# Level nodes on a2e_map.png, E1M1..E1M8, one "x y" per line, in the PNG's own pixel coordinates
+# (280x160). The splat is centred on the node; the "you are here" arrow's tip (bottom corner) is on it.
+# Started as bbc_map_nodes.txt scaled to 280x160; nudge to suit the redrawn art.
+180 124
+137 99
+58 91
+200 77
+116 60
+150 39
+74 34
+119 24
