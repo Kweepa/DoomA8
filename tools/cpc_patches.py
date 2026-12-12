@@ -109,6 +109,21 @@ def hud(t, n):
     return t
 
 
+def cpc_hud_layout(t, n):
+    """CPC only (the Spectrum lays out its own, tools/zx_game.py): ammo, health, the face, armour, keys, and
+    the key cards in two columns as on the A8 (blue right, yellow left, red right). video.asm StatDelta
+    places the cells."""
+    t = sub(t, n, "DEF COL_AMMO     EQU 2 ", "DEF COL_AMMO     EQU 0 ")
+    t = sub(t, n, "DEF COL_HEALTH   EQU 7", "DEF COL_HEALTH   EQU 4")
+    t = sub(t, n, "wHudRows + HUD_R17 + COL_ARMOUR - 1", "wHudRows + HUD_R17 + COL_ARMOUR")
+    t = sub(t, n, "[wHudRows + HUD_R15 + COL_KEYS]", "[wHudRows + HUD_R15 + COL_KEYS + 1]")
+    t = sub(t, n, "[wHudRows + HUD_R17 + COL_KEYS]", "[wHudRows + HUD_R17 + COL_KEYS + 1]")
+    return t
+
+
+CPC_ONLY = {"hud.asm": cpc_hud_layout}
+
+
 AY_MUSIC_OUT = """; ---- output (AY) ----------------------------------------------------------------------------------------------
 
 ; E = register, A = value. Keeps BC, E.

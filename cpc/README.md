@@ -7,7 +7,7 @@ build-cpcgame.bat          :: cpc\build\game\doomcpc.dsk and doomcpc.sna
 run-cpc.bat                :: boot the disk in WinAPE (env WINAPE)
 ```
 
-- `doomcpc.dsk` (also copied to the repo root by the build, v1.00.0): the whole game. 6128, then `RUN"DOOM`. Single side, 5K free.
+- `doomcpc.dsk` (also copied to the repo root by the build, v1.01.0): the whole game. 6128, then `RUN"DOOM`. Single side, 4K free.
 - `doomcpc.sna`: menu and E1M1 only (128K snapshot); finishing the level restarts it.
 
 Needs RGBDS (env `RGBDS`, else `C:\dev\tools\rgbds`), Python with Pillow and numpy,
@@ -47,6 +47,8 @@ controller with no timing).
 - The menu screen is split as the BBC's is: mode 0 for the logo, mode 1 below it for the 8 x 8
   Doom font (`editor/font.json`) and the skull, 40 columns wide. The 300 Hz interrupt switches mode and
   pens 1..3 (`platform.asm` `MenuSplit`).
+- HUD stat rows: ammo, health, the face, armour, key cards (two columns, as on the A8). The face is VicDoom's
+  (`ui/cpc_face_*.png`, only the eye row differs), looking left / centre / right.
 - The screen is 80 bytes a row (CRTC R1 = 40) everywhere. The HUD and intermission are mode 0 with
   the font's own 8 x 8 glyphs, a fat pixel per font pixel: 20 columns fill the width. The game view
   is the middle 56 bytes. The stats and map cards draw their text at double height, as the BBC's do;

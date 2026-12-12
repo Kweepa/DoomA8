@@ -14,6 +14,7 @@ DEF CHAR_ROWS   EQU 25
 
 SECTION "tables_video", ROM0, ALIGN[8]
 INCLUDE "cpctables.inc"             ; RowLo, RowHi (256 each), StampL, StampR, InkTab, CrtcTab, HudGlyphs
+INCLUDE "cpcface.inc"               ; FaceGfx
 
 SECTION "video", ROM0
 
@@ -64,7 +65,66 @@ ClearScreens::
     dec b
     jr nz, .hud
     ld a, $C3
-    ; fall through
+    call FillScreens
+    ; the stat rows in HUD paper all the way across: the gaps between their fields are never drawn
+    call ScreenIn
+    ld hl, $4000 + 20 * ROW_BYTES
+    call .paper
+    ld hl, $C000 + 20 * ROW_BYTES
+    call .paper
+    ; the cells no field uses count as shown, so that their blanks never draw over the face
+    ld hl, wCpcShown + 20
+    ld c, 6                         ; 3 rows x 2 buffers
+.row:
+    xor a
+    ld de, 8
+    add hl, de
+    REPT 4
+    ld [hl+], a                     ; cells 8-11
+    ENDR
+    ld de, 4
+    add hl, de
+    ld [hl+], a                     ; 16 (frame time builds draw here)
+    inc hl
+    inc hl
+    ld [hl+], a                     ; 19
+    ld a, c
+    cp 4                            ; after buffer &4000's last row: skip the other one's message row
+    jr nz, .next
+    ld de, 20
+    add hl, de
+.next:
+    dec c
+    jr nz, .row
+    ld a, 1
+    ld [wFaceLook], a
+    ld a, $FF                       ; neither buffer has a face
+    ld [wFaceShown], a
+    ld [wFaceShown + 1], a
+    ld a, [wVsyncs]
+    add 13
+    ld [wFaceDue], a
+    jp ScreenOut
+; HL = scanline 0 of stat row 1: 3 character rows of HUD paper.
+.paper:
+    ld b, 8
+.line:
+    push bc
+    push hl
+    ld d, h
+    ld e, l
+    inc de
+    ld [hl], $30
+    ld bc, 3 * ROW_BYTES - 1
+    LDIR_
+    pop hl
+    ld de, $800
+    add hl, de
+    pop bc
+    dec b
+    jr nz, .line
+    ret
+
 FillScreens:
     call ScreenIn
     ld hl, $4000
@@ -595,6 +655,11 @@ WpnNextRow::
 ; from what that buffer shows (wCpcShown, 80 per buffer) are drawn: the frame time changes a few digits
 ; of its row every frame.
 HudBlit::
+    call FaceTick
+    call HudText
+    jp FaceDraw
+
+HudText:
     ld a, [wHudDirty]
     ld b, a
     ld hl, wCpcHud0
@@ -667,6 +732,8 @@ HudDrawRow:
     ROWADDR
     ld d, h
     ld e, l                         ; DE = screen
+    ld hl, StatDelta                ; (the message row steps 4 and leaves it be)
+    LD_MEM_HL wHudDelta
     pop hl
     ld b, 20
 .ch:
@@ -690,32 +757,11 @@ HudDrawRow:
     add hl, bc
     ld a, [wHudRow]
     and a
-    ld b, 8
-    jr z, .msg
-.line:                              ; paper pen 4 = $30; ink pen 5 adds the font bits in bits 7 / 6
-    ld a, [hl+]
-    ld c, a
-    REPT 3
-    and $C0
-    or $30
-    ld [de], a
-    inc de
-    sla c
-    sla c
-    ld a, c
-    ENDR
-    and $C0
-    or $30
-    ld [de], a
-    dec de
-    dec de
-    dec de
-    ld a, d
-    add 8
-    ld d, a
-    dec b
-    jr nz, .line
+    jr z, .msgLines
+    call HudGlyph
     jp .chDone
+.msgLines:
+    ld b, 8
 .msg:                               ; message row: ink pen 6, the font bits in bits 3 / 2
     ld a, [hl+]
     ld c, a
@@ -768,14 +814,145 @@ HudDrawRow:
     sub $40                         ; back to scanline 0 (8 x &800)
     ld d, a
 .same:
-    inc de
-    inc de
-    inc de
-    inc de
+    ld a, [wHudRow]
+    and a
+    ld a, 4
+    jr z, .step
+    LD_HL_MEM wHudDelta
+    ld a, [hl+]
+    LD_MEM_HL wHudDelta
+.step:
+    add e
+    ld e, a
+    jr nc, .adv
+    inc d
+.adv:
     pop bc
     pop hl
     dec b
     jp nz, .ch
+    ret
+
+; Bytes from each cell to the next on the stat rows (the message row is 20 cells side by side): ammo at
+; byte 0, health 18, the face at 36 (screen centre), armour 46, keys 68 (tools/cpc_patches.py
+; cpc_hud_layout; cells 8-11, 16 and 19 are never drawn but for the frame time's 16).
+StatDelta:
+    db 4, 4, 4, 6, 4, 4, 4, 4, 2, 4, 4, 2, 4, 4, 4, 4, 6, 4, 4, 4
+
+; ---- HUD face ----------------------------------------------------------------------------------
+; Looks left / centre / right with odds 1:2:1 after a wait of 13 + (rnd & 63) vsyncs (the BBC's
+; src/bbc/bbcface.asm). Only the eye row changes; each buffer redraws it when it is next drawn.
+DEF FACE_X      EQU 36              ; byte column: 8 bytes = 16 fat pixels, centred
+DEF FACE_SCAN   EQU 168             ; character rows 21-23, the three stat rows
+
+FaceTick:
+    ld a, [wFaceDue]
+    ld b, a
+    ld a, [wVsyncs]
+    sub b
+    add a
+    ret c                           ; not yet
+    call Rnd
+    ld b, a
+    rlca
+    rlca
+    and 3                           ; rnd >> 6: 0 left, 1 / 3 centre, 2 right
+    cp 3
+    jr nz, .look
+    ld a, 1
+.look:
+    ld [wFaceLook], a
+    ld a, b                         ; wait 13 + (rnd & 63)
+    and 63
+    ld hl, wVsyncs
+    add [hl]
+    add 13
+    ld [wFaceDue], a
+    ret
+
+; Bring the draw buffer's face up to date.
+FaceDraw:
+    ld hl, wFaceShown
+    ld a, [wDrawHi]
+    cp $C0
+    jr nz, .buf
+    inc hl
+.buf:
+    ld a, [wFaceLook]
+    cp [hl]
+    ret z
+    ld b, [hl]                      ; $FF: nothing there yet
+    ld [hl], a
+    push bc
+    call ScreenIn
+    ld a, [wFaceLook]               ; eyes: FaceGfx + 16 * (1 + look)
+    inc a
+    add a
+    add a
+    add a
+    add a
+    ld e, a
+    ld d, 0
+    ld hl, FaceGfx
+    add hl, de
+    ld c, FACE_SCAN + 8
+    call .piece
+    pop bc
+    inc b
+    jr nz, .done
+    ld hl, FaceGfx                  ; head
+    ld c, FACE_SCAN
+    call .piece
+    ld hl, FaceGfx + 4 * 16         ; mouth
+    ld c, FACE_SCAN + 16
+    call .piece
+.done:
+    jp ScreenOut
+; HL = two glyphs side by side, C = first scanline.
+.piece:
+    push hl
+    ld a, FACE_X
+    ROWADDR
+    ld d, h
+    ld e, l
+    pop hl
+    call HudGlyph
+    ld a, d
+    sub $40
+    ld d, a
+    inc de
+    inc de
+    inc de
+    inc de
+    jp HudGlyph
+
+; HL = 8 rows of a 1-bit glyph, DE = screen address: HUD ink on HUD paper. Leaves HL past the glyph and
+; DE eight scanlines down. Clobbers A, BC.
+HudGlyph:
+    ld b, 8
+.line:                              ; paper pen 4 = $30; ink pen 5 adds the font bits in bits 7 / 6
+    ld a, [hl+]
+    ld c, a
+    REPT 3
+    and $C0
+    or $30
+    ld [de], a
+    inc de
+    sla c
+    sla c
+    ld a, c
+    ENDR
+    and $C0
+    or $30
+    ld [de], a
+    dec de
+    dec de
+    dec de
+    ld a, d
+    add 8
+    ld d, a
+    dec b
+    jr nz, .line
     ret
 
 ; gbc/hud.asm PaletteUpdate: A = the room's A8 paper byte; wPalBorder = A8 surround colour.
@@ -927,6 +1104,10 @@ wCpcHud1::   ds 1
 wHudTodo:    ds 1
 wHudRow:     ds 1
 wCpcShownPtr: ds 2
+wHudDelta:   ds 2
+wFaceLook:   ds 1                   ; 0 left, 1 centre, 2 right
+wFaceDue:    ds 1                   ; wVsyncs of the next look
+wFaceShown:  ds 2                   ; what each buffer shows ($FF: nothing)
 wCpcShown:   ds 2 * 80              ; characters on screen: buffer &4000, then &C000
 SECTION "wpnbufs", WRAM0
 wWpnBuf::    ds WPN_BODY_MAX

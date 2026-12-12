@@ -77,6 +77,7 @@ def generate():
     a, b = ents.index("EmuzPtr::"), ents.index('SECTION "ent_index"')
     put(os.path.join(GEN, "ents.inc"), ents[:a] + ents[b:] + stamp_inc)
     put(os.path.join(GEN, "cpctables.inc"), cpc_gamedata.tables())
+    put(os.path.join(GEN, "cpcface.inc"), cpc_gamedata.face())
     put(os.path.join(GEN, "gen_lines.inc"), cpc_gamedata.line_bodies())
     put(os.path.join(GEN, "cpcconst.inc"),
         "DEF WPN_BODY_MAX EQU %d\nDEF WPN_FLASH_MAX EQU %d\nDEF SPLAT_WB EQU %d\nDEF SPLAT_H EQU %d\n"
@@ -138,6 +139,8 @@ def prepare():
         from_gbc = os.path.dirname(path) == GBC
         if from_gbc and name in cpc_patches.PATCHES:
             text = cpc_patches.PATCHES[name](text, name)
+        if from_gbc and name in cpc_patches.CPC_ONLY:
+            text = cpc_patches.CPC_ONLY[name](text, name)
         text = relocate(cpc_translate.translate(text, name), name)
         put(os.path.join(SRC, name), text)
 
