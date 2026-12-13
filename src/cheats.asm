@@ -49,7 +49,7 @@ cheat_msg_kfa	!text "keys, full ammo",0
 cheat_msg_map	!text "change map",0
 
 ; ---------------------------------------------------------------------------
-cheat_init
+!macro cheat_init_body {
 	lda #0
 	sta god_mode
 	sta cheat_req
@@ -57,6 +57,11 @@ cheat_init
 	sta cheat_map_latch
 	sta cheat_kdown
 	jmp cheat_reset_all
+}
+!if PLATFORM != PLAT_A8 {			; A8: past end_game (doom64.asm)
+cheat_init
+	+cheat_init_body
+}
 
 
 !if PLATFORM = PLAT_A8 {

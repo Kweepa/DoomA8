@@ -1229,7 +1229,7 @@ episode_done
 	sta game_complete
 	jmp REBOOT_STUB
 
-install_reboot_stub
+!macro install_reboot_stub_body {
 	lda #$4c
 	sta REBOOT_STUB
 	lda #<reboot_game
@@ -1237,6 +1237,11 @@ install_reboot_stub
 	lda #>reboot_game
 	sta REBOOT_STUB+2
 	rts
+}
+!if PLATFORM != PLAT_A8 {			; A8: past end_game (doom64.asm)
+install_reboot_stub
+	+install_reboot_stub_body
+}
 
 ; Reload boot (doom64) and re-enter menu.
 reboot_game

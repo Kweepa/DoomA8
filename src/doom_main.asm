@@ -11,6 +11,7 @@ start
 	sta $d301
 	jsr a8_low_init				; before anything can use the heap
 	jsr a8_bind_tabs
+	jsr a8_os_capture			; before the first LoadPrg
 } else {
 !if PLATFORM = PLAT_C64 {
 	lda #BANK_IO				; I/O + KERNAL, BASIC out (SEI)

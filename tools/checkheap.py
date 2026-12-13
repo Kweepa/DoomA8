@@ -247,7 +247,7 @@ def main() -> None:
             f"worst {lv['room_assets']} ({lv['where']}: {pose_s})"
         )
         if lv["slack"] <= 0:
-            print(f"{head}  OVER {lv['need'] - avail}")
+            print(f"{head}  OVER {lv['need'] - avail}: entering that room locks up")
         else:
             print(f"{head}  slack {lv['slack']}")
 

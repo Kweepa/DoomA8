@@ -1,6 +1,6 @@
 ; Episode end: restore the OS database, load MENU over GAME, jsr it, load GAME.
 ; The stub runs at $0480 (map BSS is dead). Page 2 must already be the OS
-; image captured at $BC00 on the first LoadPrg. Selectors $08FD–$08FF stay.
+; image captured at $BC00 by start. Selectors $08FD–$08FF stay.
 !zone a8reboot
 
 a8_reboot_menu

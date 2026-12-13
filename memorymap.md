@@ -101,7 +101,7 @@ header and name, SMC-`jsr`s the overlay (`bind_apply` then `patch_map_smc`),
 then `heap_top = map_base` dumps the prefix. At most `ROOM_MAX_TYPES` (2)
 fused enemy banks are then resident for the current room. Play peak is packed
 map plus the worst room's banks; load peak is packed map plus `LEVEL_PREFIX`.
-`tools/checkheap.py` prints OVER when slack is zero or negative and still lets the build finish. A room over `ROOM_MAX_TYPES`, or a missing pose, still fails.
+`tools/checkheap.py` prints OVER when slack is zero or negative and still lets the build finish, but entering that room in play locks up (`load_fail_hang`). `tools/a8_roomcheck.py` runs the built disk's own loader over every room of every level. On the Atari, start-only code goes past `end_game` (`doom64.asm`), where the heap takes it back. A room over `ROOM_MAX_TYPES`, or a missing pose, still fails.
 `MAP_MAX_BYTES` 4096 is a packed-map cap; prefix is extra.
 
 Enemy bank bytes (from `enemy_sizes.asm`, including QAI1 header, optional

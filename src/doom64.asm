@@ -84,7 +84,6 @@ mod_video
 }
 
 !source "a8sio.asm"
-!source "a8tabs.asm"
 !source "a8reboot.asm"
 
 
@@ -110,8 +109,19 @@ nv_clip
 end_game = *
 
 ; Past end_game: loaded with GAME, run once by start, then the heap takes it back.
-; Every entry to start follows a fresh GAME load.
+; Every entry to start follows a fresh GAME load. Start-only code belongs here, not
+; below end_game: E1M5 room 7 (poss + imp) has the least heap (tools/a8_roomcheck.py).
+; All of it runs before the first LoadLevel.
 !if PLATFORM = PLAT_A8 {
+!source "a8tabs.asm"
+a8_os_capture
+	+a8_os_capture_body
+install_reboot_stub
+	+install_reboot_stub_body
+!if VIDEO = 0 {
+cheat_init
+	+cheat_init_body
+}
 a8_low_init
 	ldx #0
 -	lda low1_src,x

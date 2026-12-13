@@ -56,7 +56,6 @@ LoadPrg
 	lda load_dest+1
 	sta sio_pay_h
 	jsr a8_ctx_save
-	jsr a8_os_capture
 	jsr a8_os_install
 	lda #A8_OS_ON
 	sta $d301
@@ -190,13 +189,9 @@ a8_copy_page
 	bne -
 	rts
 
-a8_os_saved	!byte 0
-
-; First call sees the OS database still in page 2. Later calls see the HUD.
-; LoadPrg has already copied ZP and pages 2–3 into the draw bitmap.
-a8_os_capture
-	lda a8_os_saved
-	bne .cap_done
+; Once, from start: the OS database is still in page 2 (after the first level
+; it is the HUD). Assembled past end_game (doom64.asm).
+!macro a8_os_capture_body {
 	lda #$00
 	sta src_ptr
 	lda #$02
@@ -211,11 +206,8 @@ a8_os_capture
 	sta dst_ptr
 	lda #>A8_OSPAGE+$100
 	sta dst_ptr+1
-	jsr a8_copy_page
-	lda #1
-	sta a8_os_saved
-.cap_done
-	rts
+	jmp a8_copy_page
+}
 
 a8_os_install
 	lda #<A8_OSPAGE
@@ -494,7 +486,6 @@ qs_sector
 .qs_go
 	jsr load_irq_off
 	jsr a8_ctx_save
-	jsr a8_os_capture
 	jsr a8_os_install
 	lda #A8_OS_ON
 	sta $d301
