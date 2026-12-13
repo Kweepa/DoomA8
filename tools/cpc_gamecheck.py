@@ -11,8 +11,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cpc_ref  # noqa: E402,F401  (the pinned GBC tools)
-import cpc_build  # noqa: E402
 import cpc_run  # noqa: E402
+import cpc_scene  # noqa: E402
 import cpc_spec as cs  # noqa: E402
 import gbc_room as gr  # noqa: E402
 
@@ -45,7 +45,7 @@ def view(m):
 
 def main():
     step = int(sys.argv[1]) if len(sys.argv) > 1 else 8
-    sc = cpc_build.scene()
+    sc = cpc_scene.scene()
     cx, cy, cz = sc["cam"]
     cams = [(cx, cy, cz), (cx + 0x0537, cy, cz + 0x0A11), (cx - 0x0820, cy + 0x0300, cz + 0x0143)]
     m = cpc_run.Machine()

@@ -2,15 +2,16 @@
 """Data for the CPC menu and intermission overlays (cpc/game/menu.asm, inter.asm).
 
 Writes <outdir>/menuov.inc (palettes, logo, skull,
-menus, text pages), menufont.inc (the 8 x 8 Doom font, menu and intermission), interov.inc (palette, map, splat / arrows / "you are here", node positions, level stats) and
-preview PNGs. The menu tree is the GBC's (tools/gbc_genmenu.py) plus Back and Quit items; the map is
-the CPC's own, ui/intermission/cpc_map.png (320 x 168, pixels in pairs, CPC colours) with the level
-positions in cpc_map_nodes.txt; splat and arrows are the GBC's.
+menus, text pages; its constants in menucon.inc), menufont.inc (the 8 x 8 Doom font, menu and intermission), interov.inc (palette, splat /
+arrows / "you are here", node positions, level stats), intermap.bin (the intermission's background, a 16K
+screen image) and preview PNGs. The menu tree is the GBC's (tools/gbc_genmenu.py) plus Back and Quit items;
+the map is Doom's ref/wi/WIMAP0.png brought to mode 0, with Doom's own level positions; splat and arrows
+are the GBC's, in red with a black outline.
 
 Screens: 80 bytes a row (CRTC R1 = 40), as the game's. The menu is split as the BBC's is: mode 0 (160 x 200,
 16 inks) for the logo, mode 1 (320 pixels, black / white / yellow / red) from the split down, so its
-text is 40 columns of the font's own 8 x 8 glyphs. The intermission is mode 0 throughout: 20 columns
-of 8 fat pixels; the map is the full width, under the 32 caption lines.
+text is 40 columns of the font's own 8 x 8 glyphs. The intermission is mode 0 throughout: the map fills
+the 160 x 200 screen and the text (20 columns) is drawn over it.
 
 Text pages: cpc/game/text/<name>.txt, copies of the BBC build's repaginated for this screen. A line
 that is only '^' ends a page; '^' inside a line switches between yellow and white. Each page is drawn
@@ -29,6 +30,7 @@ sys.path.insert(0, HERE)
 import cpc_ref  # noqa: E402,F401  (the pinned GBC tools)
 import bbc_logo  # noqa: E402
 import cpc_gamedata  # noqa: E402
+import cpc_pack  # noqa: E402
 import gen_bbc_cursor  # noqa: E402
 import gbc_genintermission as gint  # noqa: E402
 import gbc_genmenu as gmenu  # noqa: E402
@@ -36,17 +38,20 @@ import gbc_hudfont  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 CPCTEXT = os.path.join(ROOT, "cpc", "game", "text")
-VERSION = "1.01.0"
+VERSION = "1.5"
 LOGO_W, LOGO_H = 80, 90                 # ends a few lines above the mode split (platform.asm MenuSplit)
 SKULL_W, SKULL_H = 20, 19               # mode 1: the art at its own size
 SKULL_COLS = 3                          # text columns the skull and its gap take
 COLS = 40                               # mode 1 text columns
 MENU_ROW0, ROWS = 13, 25
 PAGE_ROW0, PAGE_ROWS = 13, 12           # text pages' area (row 12 is where the mode changes)
-MAP_W, MAP_H, MAP_Y = 160, 168, 32
+WIMAP = os.path.join(ROOT, "ref", "wi", "WIMAP0.png")
+# wi_stuff.c's E1M1..E1M8 positions, on the 320 x 200 picture.
+NODES = ((185, 164), (148, 143), (69, 122), (209, 102), (116, 89), (166, 55), (71, 56), (135, 29))
+CAPTION_END = 34                        # lines the two caption rows and their outline take (inter.asm)
 MAPUI = os.path.join(os.path.dirname(HERE), "ui", "intermission")   # the working tree's, not the pinned one
-BLACK, WHITE, YELLOW, RED, GREEN = 0, 1, 2, 3, 4          # pens
-FIXED = {BLACK: 0, WHITE: 26, YELLOW: 24, RED: 6}         # firmware colour numbers
+BLACK, WHITE, YELLOW, RED = 0, 1, 2, 3                   # pens (menu)
+FIXED = {BLACK: 0, WHITE: 26, YELLOW: 24, RED: 6}         # firmware colour numbers (menu)
 # Logo: (luminance, firmware colour) ramps for its blue and its tan / gold parts, as tools/bbc_logo.py,
 # neighbouring steps mixed by ordered dither. No olive or grey steps: they are what looks muddy.
 COOL = ((0.00, 0), (0.14, 1), (0.36, 2), (0.56, 11), (0.78, 14), (1.00, 26))
@@ -72,27 +77,6 @@ def fw_rgb(n):
 def dist(a, b):
     rm = (a[0] + b[0]) / 2.0
     return (2 + rm / 256) * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + (3 - rm / 256) * (a[2] - b[2]) ** 2
-
-
-def palette_for(pixels, fixed, first_free):
-    """Greedy choice of the CPC colours that lower the error most: pen -> firmware number."""
-    pal = dict(fixed)
-    weight = {}
-    for p in pixels:
-        weight[p] = weight.get(p, 0) + 1
-    pen = first_free
-    while pen < 16:
-        def err(extra):
-            cols = [fw_rgb(c) for c in list(pal.values()) + [extra]]
-            return sum(w * min(dist(p, c) for c in cols) for p, w in weight.items())
-        best = min((c for c in range(27) if c not in pal.values()), key=err)
-        pal[pen] = best
-        pen += 1
-    return pal
-
-
-def nearest_pen(rgb, pal, skip=()):
-    return min((p for p in pal if p not in skip), key=lambda p: dist(rgb, fw_rgb(pal[p])))
 
 
 def pack(rows):
@@ -190,12 +174,13 @@ def menu_data(outdir):
     logo_rows = [[used.index(c) for c in r] for r in colours]
     preview(logo_rows, pal, os.path.join(outdir, "menu_logo_preview.png"))
     skulls = [skull_rows(p) for p in gmenu.SKULL]
-    o = ["; Generated by tools/cpc_genmenu.py - do not edit.",
+    consts = ["; Generated by tools/cpc_genmenu.py - do not edit.",
          "DEF MENU_LOGO_BYTES EQU %d" % (LOGO_W // 2), "DEF MENU_LOGO_H EQU %d" % LOGO_H,
          "DEF MENU_LOGO_X EQU %d" % ((2 * COLS - LOGO_W // 2) // 2),
          "DEF MENU_SKULL_BYTES EQU %d" % (SKULL_W // 4), "DEF MENU_SKULL_H EQU %d" % SKULL_H,
          "DEF MENU_VOL_MENU EQU %d" % gmenu.VOL_MENU, "DEF MENU_VOL_ITEM EQU %d" % gmenu.VOL_ITEM,
-         "DEF MENU_VOL_DIGITS EQU %d" % gmenu.VOL_DIGITS, "DEF MENU_ROW0 EQU %d" % MENU_ROW0,
+         "DEF MENU_VOL_DIGITS EQU %d" % gmenu.VOL_DIGITS, "DEF MENU_ROW0 EQU %d" % MENU_ROW0]
+    o = ["; Generated by tools/cpc_genmenu.py - do not edit.",
          "MenuPal:", db(pal_db(pal)),
          "; pens 1..3 above the split, then below it", "MenuSplitInks:",
          db([cpc_gamedata.GA[pal.get(p, 0)] for p in (1, 2, 3)] +
@@ -243,7 +228,7 @@ def menu_data(outdir):
             o += ["%s%d:" % (label, n), "    db %d, %d" % (len(pg), PAGE_ROW0 + (PAGE_ROWS - len(pg)) // 2)]
             for ln in pg:
                 o += ["    db %d" % col, string(ln)]
-    return "\n".join(o) + "\n"
+    return "\n".join(consts) + "\n", "\n".join(o) + "\n"
 
 
 def load_pages(name, glyphs):
@@ -273,94 +258,120 @@ def load_pages(name, glyphs):
     return out
 
 
-def map_rows(pal):
-    """cpc_map.png as rows of pens, one per mode 0 pixel. Adds its colours to pal; also returns the
-    PNG's size and the commonest pen."""
-    im = Image.open(os.path.join(MAPUI, "cpc_map.png")).convert("RGB")
-    w, h = im.size
-    assert (w, h) == (MAP_W * 2, MAP_H), "cpc_map.png must be %d x %d" % (MAP_W * 2, MAP_H)
-    px = im.load()
-    pens = {}
+def map_rows():
+    """WIMAP0 as 200 rows of 160 firmware colour numbers: the brown ground on a black / dark red / olive /
+    orange ramp, the buildings' cold pixels on greys. A step between two colours is their checker; steps
+    are mixed by a 2 x 2 ordered dither. (A nearest colour match turns the ground grey.)"""
+    im = Image.open(WIMAP).convert("RGB").resize((160, 200), Image.BOX)
+    px = list(im.get_flattened_data())
+    lums = [0.3 * r + 0.59 * g + 0.11 * b for r, g, b in px]
+    ranked = sorted(lums)
+    lo, hi = ranked[len(ranked) * 2 // 100], ranked[len(ranked) * 98 // 100]
+    brown = ((0.00, 0, 0), (0.22, 0, 3), (0.46, 3, 12), (0.70, 12, 12), (0.84, 12, 15), (0.94, 15, 13),
+             (1.00, 25, 13))
+    grey = ((0.00, 0, 0), (0.22, 0, 13), (0.52, 13, 13), (0.80, 13, 26), (1.00, 26, 26))
+    bayer = ((0, 2), (3, 1))
     rows = []
-    for y in range(h):
+    for y in range(200):
         row = []
-        for x in range(0, w, 2):
-            c = px[x, y]
-            assert px[x + 1, y] == c, "cpc_map.png: pixels %d,%d and %d,%d differ" % (x, y, x + 1, y)
-            if c not in pens:
-                n = min(range(27), key=lambda k: dist(c, fw_rgb(k)))
-                pens[c] = next((p for p, v in pal.items() if v == n), len(pal))
-                pal[pens[c]] = n
-            row.append(pens[c])
+        for x in range(160):
+            (r, g, b), lum = px[y * 160 + x], lums[y * 160 + x]
+            v = min(1.0, max(0.0, (lum - lo) / (hi - lo)))
+            if g > r * 1.12 and g > b * 1.12:
+                row.append(9 if v < 0.75 else 18)
+                continue
+            stops = grey if b >= r * 0.92 and lum > 35 else brown
+            thr = (bayer[y & 1][x & 1] + 0.5) / 4
+            step = stops[-1]
+            for s0, s1 in zip(stops, stops[1:]):
+                if v <= s1[0]:
+                    step = s1 if (v - s0[0]) / (s1[0] - s0[0]) > thr else s0
+                    break
+            row.append(step[1] if (x + y) & 1 else step[2])
         rows.append(row)
-    flat = [v for r in rows for v in r]
-    return rows, (w, h), max(set(flat), key=flat.count)
+    return rows
 
 
-def sprite(name, size, pal):
-    """RGBA art -> (bytes wide, height, mode 0 bytes); pen 0 transparent."""
+def screen_image(rows):
+    """200 rows of pens -> the 16K of a CPC screen, 80 bytes a character row."""
+    out = bytearray(0x4000)
+    for y, row in enumerate(rows):
+        at = (y & 7) * 0x800 + (y >> 3) * 80
+        out[at:at + 80] = bytes(pack([row]))
+    return bytes(out)
+
+
+def outlined(name, size, red):
+    """The art's shape in pen `red` with a black copy one pixel left, right, up and down -> (rows of
+    pens, None transparent; .inc lines: bytes wide, lines, then mask and pixels a byte). The shape starts
+    2 pixels (one byte) in and one line down."""
     im = gint.load_rgba(name, Image.open(os.path.join(gint.UI, name)).size).resize(size, Image.NEAREST)
-    rows = [[nearest_pen(im.getpixel((x, y))[:3], pal, skip=(BLACK,)) if im.getpixel((x, y))[3] >= 128 else BLACK
-             for x in range(size[0])] for y in range(size[1])]
-    return rows, ["    db %d, %d" % (size[0] // 2, size[1]), db(pack(rows))]
+    shape = {(x + 2, y + 1) for y in range(size[1]) for x in range(size[0]) if im.getpixel((x, y))[3] >= 128}
+    edge = {(x + dx, y + dy) for x, y in shape for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))}
+    w, h = size[0] + 4, size[1] + 2
+    rows = [[red if (x, y) in shape else BLACK if (x, y) in edge else None for x in range(w)] for y in range(h)]
+    data = []
+    for row in rows:
+        for x in range(0, w, 2):
+            a, b = row[x], row[x + 1]
+            data += [(0xAA if a is None else 0) | (0x55 if b is None else 0), cpc_gamedata.mode0(a or 0, b or 0)]
+    return rows, ["    db %d, %d" % (w // 2, h), db(data)]
 
 
 def inter_data(outdir):
-    fixed = {BLACK: 0, WHITE: 26, YELLOW: 24, RED: 6, GREEN: 18}
-    rows, (sw, sh), bg = map_rows(fixed)
-    art = []
-    for name in ("WISPLAT_160.png", "WIURHT_160.png"):
-        art += [p[:3] for p in Image.open(os.path.join(gint.UI, name)).convert("RGBA").get_flattened_data() if p[3] >= 128]
-    pal = palette_for(art, fixed, len(fixed))
+    colours = map_rows()
+    fixed = [0, 26, 6]                              # pens: black, white, red
+    order = fixed + sorted({c for r in colours for c in r} - set(fixed))
+    assert len(order) <= 16
+    pal = dict(enumerate(order))
+    red = order.index(6)
+    rows = [[order.index(c) for c in r] for r in colours]
+    packed = cpc_pack.pack(screen_image(rows))
+    with open(os.path.join(outdir, "intermap.bin"), "wb") as f:
+        f.write(packed)
     o = ["; Generated by tools/cpc_genmenu.py - do not edit.",
-         "DEF IM_MAP_X EQU %d" % ((80 - MAP_W // 2) // 2), "DEF IM_MAP_BYTES EQU %d" % (MAP_W // 2),
-         "DEF IM_MAP_Y EQU %d" % MAP_Y, "DEF IM_MAP_H EQU %d" % MAP_H,
-         "DEF IM_MAP_BG EQU %d" % cpc_gamedata.mode0(bg, bg),
-         "InterPal:", db(pal_db(pal)), "InterMap:", db(zrle([v ^ cpc_gamedata.mode0(bg, bg) for v in pack(rows)]))]
+         "DEF IM_PACK_AT EQU $%04X" % (0x8000 - (len(packed) + 511) // 512 * 512),
+         "InterPal:", db(pal_db(pal))]
     sprites = {}
     for label, name, size in (("ImSplat", "WISPLAT_160.png", (8, 16)), ("ImArrow0", "WIURH0_160.png", (8, 8)),
                               ("ImArrow1", "WIURH1_160.png", (8, 8)), ("ImHere", "WIURHT_160.png", (24, 16))):
-        sprites[label], body = sprite(name, size, pal)
-        if label != "ImSplat":                  # dark red disappears on black: arrows and text in white
-            sprites[label] = [[WHITE if v else BLACK for v in r] for r in sprites[label]]
-            body = [body[0], db(pack(sprites[label]))]
+        sprites[label], body = outlined(name, size, red)
         o += [label + ":"] + body
 
-    # per level: splat byte x, line; arrow 0/1, byte x, line; text byte x, line
-    nodes = []
-    for line in open(os.path.join(MAPUI, "cpc_map_nodes.txt")).read().splitlines():
-        f = line.split("#")[0].split()
-        if f:
-            nodes.append((int(f[0]) * MAP_W // sw, MAP_Y + int(f[1]) * MAP_H // sh))
-    assert len(nodes) == 8
+    # per level, the outlined sprites' corners: splat byte x, line; arrow 0/1, byte x, line; text byte x, line
+    def corner(label, x, line):
+        bx, line = x // 2 - 1, line - 1
+        spr = sprites[label]
+        assert 0 <= bx and bx * 2 + len(spr[0]) <= 160 and 0 <= line and line + len(spr) <= 200, (label, x, line)
+        return bx, line
+
     o.append("InterNodes:")
     places = []
-    for x, y in nodes:
-        splat = (max(0, min(MAP_W // 2 - 4, (x - 4) // 2)), min(184, y - 8))
-        side = 0 if x + 32 <= MAP_W else 1
+    for nx, y in NODES:
+        x = nx // 2
+        splat = corner("ImSplat", x - 4, y - 8)
+        side = 0 if x + 32 <= 160 else 1
         ax = x if side == 0 else x - 8
-        tx = ax + 8 if side == 0 else ax - 24
-        place = (splat[0], splat[1], side, ax // 2, y - 8, max(0, tx // 2), max(MAP_Y, y - 12))
-        places.append(place)
-        o.append("    db %d, %d, %d, %d, %d, %d, %d" % place)
+        ay = max(y, CAPTION_END + 12)               # E1M8 is under the caption
+        arrow = corner("ImArrow%d" % side, ax, ay - 8)
+        here = corner("ImHere", ax + 8 if side == 0 else ax - 24, ay - 12)
+        places.append((splat, side, arrow, here))
+        o.append("    db %d, %d, %d, %d, %d, %d, %d" % (splat + (side,) + arrow + here))
     o.append("InterStats:    ; kills total, items total, par seconds")
     o += ["    db %d, %d, %d" % s for s in gint.level_stats(outdir)]
 
-    full = [[BLACK] * 160 for _ in range(200)]
-    left = (160 - MAP_W) // 2
-    for y in range(MAP_H):
-        full[MAP_Y + y][left:left + MAP_W] = rows[y]
+    full = [list(r) for r in rows]
 
-    def blit(spr, bx, y0):
+    def blit(spr, at):
         for j, r in enumerate(spr):
             for i, v in enumerate(r):
-                if v and 0 <= y0 + j < 200 and 0 <= bx * 2 + i < MAP_W:
-                    full[y0 + j][left + bx * 2 + i] = v
-    for p in places[:3]:
-        blit(sprites["ImSplat"], p[0], p[1])
-    p = places[3]
-    blit(sprites["ImArrow%d" % p[2]], p[3], p[4])
-    blit(sprites["ImHere"], p[5], p[6])
+                if v is not None:
+                    full[at[1] + j][at[0] * 2 + i] = v
+    for p in places[:2]:
+        blit(sprites["ImSplat"], p[0])
+    splat, side, arrow, here = places[2]
+    blit(sprites["ImArrow%d" % side], arrow)
+    blit(sprites["ImHere"], here)
     preview(full, pal, os.path.join(outdir, "inter_preview.png"))
     return "\n".join(o) + "\n"
 
@@ -368,7 +379,9 @@ def inter_data(outdir):
 def main():
     outdir = sys.argv[1]
     os.makedirs(outdir, exist_ok=True)
-    for name, text in (("menufont.inc", menu_font()), ("menuov.inc", menu_data(outdir)), ("interov.inc", inter_data(outdir))):
+    consts, data = menu_data(outdir)
+    for name, text in (("menufont.inc", menu_font()), ("menucon.inc", consts), ("menuov.inc", data),
+                       ("interov.inc", inter_data(outdir))):
         with open(os.path.join(outdir, name), "w", encoding="ascii", newline="\n") as f:
             f.write(text)
 

@@ -1,4 +1,4 @@
-; Entity meshes in hand-written Z80, from the spike (cpc/entity.asm). Replaces gbc/entity.asm, same
+; Entity meshes in hand-written Z80. Replaces gbc/entity.asm, same
 ; inputs (wEnt*, objects.asm EntSetMesh); spec: tools/gbc_entity.py (bit-exact). The caller maps the
 ; ROM bank holding the mesh.
 INCLUDE "hw.inc"
@@ -246,9 +246,13 @@ DrawEntity::
     SBC_HL_DE
     LD_MEM_HL wEntY0
 
-    ; cull: zt = Z0 + radius * 256; behind (zt < 256) or |X0| > zt -> skip
+    ; cull: zt = Z0 + margin * 256; behind (zt < 256) or |X0| > zt -> skip. Against a 45 degree edge the
+    ; margin has to be radius * sqrt 2 (here 1.5), or big crates vanish near their corners.
     LD_HL_MEM wEntZ0
     ld a, [wEntRadius]
+    ld b, a
+    srl a
+    add b
     add h
     ld h, a
     bit 7, h

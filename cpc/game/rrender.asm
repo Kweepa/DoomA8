@@ -1,4 +1,4 @@
-; Room renderer in hand-written Z80, from the spike (cpc/render.asm) on the game's data layouts.
+; Room renderer in hand-written Z80, on the game's data layouts.
 ; Replaces gbc/render.asm; spec: tools/gbc_room.py (bit-exact).
 ;   wUniq : 4-byte records, X uniques at +0, Z uniques at +32 (cos part, sin part)
 ;   wCols : 16-byte records: 0 X, 2 Z, 4 SX, 6 M, 7 shift, 8 front
@@ -407,7 +407,11 @@ DrawEdges::
 .slow:
     ld a, [de]
     and [hl]
-    jr nz, .next                    ; same side outside, or both behind
+    jr z, .clip
+    add a
+    call c, NearVert                ; both behind
+    jr .next                        ; or the same side outside
+.clip:
     ld a, e
     sub 176
     ld [zVa], a
@@ -530,6 +534,79 @@ NearClip:
     ld [hl], e
     inc hl
     ld [hl], d
+    ret
+
+; DE, HL -> VOC of two vertices behind the near plane. A vertical edge 1/8 to 1 unit ahead (a crate corner
+; at the eye) still crosses the view: project it with everything times 8.
+NearVert:
+    push hl
+    ld a, e
+    sub 176
+    ld de, zMeV
+    call LoadV3
+    pop hl
+    ld a, l
+    sub 176
+    ld de, zOtV
+    call LoadV3
+    LD_HL_MEM zMeV
+    LD_DE_MEM zOtV
+    and a
+    SBC_HL_DE
+    ret nz
+    LD_HL_MEM zMeV + 4
+    LD_DE_MEM zOtV + 4
+    and a
+    SBC_HL_DE
+    ret nz
+    ld a, d
+    and a
+    ret nz                          ; Z' < 0
+    ld a, e
+    cp 32
+    ret c
+    call .times8
+    call SetRecip
+    LD_DE_MEM zMeV
+    call .proj
+    ld hl, CX
+    add hl, de
+    LD_MEM_HL wPts
+    LD_MEM_HL wPts + 4
+    LD_DE_MEM zMeV + 2
+    call .sy
+    LD_MEM_HL wPts + 2
+    LD_DE_MEM zOtV + 2
+    call .sy
+    LD_MEM_HL wPts + 6
+    jp ClipDraw
+.sy:
+    call .proj
+    ld hl, CY
+    and a
+    SBC_HL_DE
+    ret
+; DE -> DE projected. Limited to +-256 first: further out is off the screen at Z' < 256.
+.proj:
+    ld a, d
+    and a
+    jr z, .ok
+    inc a
+    jr z, .ok
+    bit 7, d
+    ld de, 256
+    jr z, .ok
+    ld d, HIGH(-256)
+.ok:
+    call .times8
+    jp ProjectMul
+.times8:
+    ld b, 3
+.sh:
+    sla e
+    rl d
+    dec b
+    jr nz, .sh
     ret
 
 ; ---- screen clip -------------------------------------------------------------------------------

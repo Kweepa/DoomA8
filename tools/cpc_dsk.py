@@ -14,6 +14,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cpc_game  # noqa: E402
+import cpc_pack  # noqa: E402
 
 DSK = os.path.join(cpc_game.OUT, "doomcpc.dsk")
 TRACKS, SECTORS, SECSIZE = 40, 9, 512
@@ -21,20 +22,34 @@ INTERLEAVE = [0xC1, 0xC6, 0xC2, 0xC7, 0xC3, 0xC8, 0xC4, 0xC9, 0xC5]
 FIXED_PAGES = [(5, 0xC5, [10]), (6, 0xC6, [1]), (7, 0xC7, [11])]   # page, configuration, GB banks
 LEVEL_BANKS = range(2, 10)
 OVERLAY_BANKS = (13, 14)                                           # menu, intermission
+MAP_SLOT = 15                                                      # DiskDir: the intermission's map
+MENU_BANK, MENU_DATA = 13, 0x1000                                  # menu.asm MN_DATA - &4000
 
 
-def bank_ends(map_path):
-    """ROMX bank -> bytes used (highest section end - &4000)."""
+def bank_ends(map_path, below=0x4000):
+    """ROMX bank -> bytes used (highest section end - &4000), of the sections starting under `below`."""
     ends, bank = {}, None
     for line in cpc_game.get(map_path).split("\n"):
         m = re.match(r"(\w+) bank #(\d+):", line)
         if m:
             bank = int(m.group(2)) if m.group(1) == "ROMX" else None
             continue
-        m = re.match(r"\s+SECTION: \$[0-9a-f]+-\$([0-9a-f]+) ", line)
-        if m and bank is not None:
-            ends[bank] = max(ends.get(bank, 0), int(m.group(1), 16) + 1 - 0x4000)
+        m = re.match(r"\s+SECTION: \$([0-9a-f]+)-\$([0-9a-f]+) ", line)
+        if m and bank is not None and int(m.group(1), 16) - 0x4000 < below:
+            ends[bank] = max(ends.get(bank, 0), int(m.group(2), 16) + 1 - 0x4000)
     return ends
+
+
+def pack_menu(bank, code_end, data_end, at):
+    """The menu overlay's file: its code, then its data packed. menu.asm MnLoadData moves that to the end
+    of the page and unpacks it over MENU_DATA; `at` is MnPack's offset, patched here."""
+    packed = cpc_pack.pack(bank[MENU_DATA:data_end])
+    lead = cpc_pack.unpack(packed)[1]
+    if code_end + len(packed) > 0x4000 or MENU_DATA + lead > 0x4000 - len(packed):
+        sys.exit("cpc_dsk: the menu's packed data cannot be unpacked in place")
+    code = bytearray(bank[:code_end])
+    code[at:at + 4] = (0x4000 + code_end).to_bytes(2, "little") + len(packed).to_bytes(2, "little")
+    return bytes(code) + packed
 
 
 def sectors(data):
@@ -133,6 +148,12 @@ def build():
         pages[page] = (cfg, data, max(ends.get(n, 0) for n in banks))
     levels = {n: bank(n)[:(ends[n] + 511) // 512 * 512] for n in list(LEVEL_BANKS) + list(OVERLAY_BANKS)
               if n in ends}
+    levels[MENU_BANK] = pack_menu(bank(MENU_BANK), bank_ends(mp, MENU_DATA)[MENU_BANK], ends[MENU_BANK],
+                                  sym["MnPack"][1] - 0x4000)
+    with open(os.path.join(cpc_game.GEN, "intermap.bin"), "rb") as f:
+        levels[MAP_SLOT] = f.read()
+    for n in (MENU_BANK, MAP_SLOT):
+        levels[n] = levels[n].ljust((len(levels[n]) + 511) // 512 * 512, b"\0")
 
     # page 0 up to its last used byte; of page 2 only the sectors that hold code or data
     n0 = (len(mem[:0x4000].rstrip(b"\0")) + 511) // 512 * 512
@@ -168,12 +189,17 @@ def build():
         e = lba["BANK%d.DAT" % n].to_bytes(2, "little") + bytes([len(d) // 512])
         mem[ddir + n * 3:ddir + n * 3 + 3] = e
 
+    # the quicksave slot: an empty 1K file, its first sector patched into qsave.asm's RAM copy
+    lba["QSAVE.DAT"] = block * 2
+    mem[sym["QsLba"][1]:sym["QsLba"][1] + 2] = lba["QSAVE.DAT"].to_bytes(2, "little")
+
     disk = Disk()
     files = [("DOOM.BIN", amsdos("DOOM.BIN", 0x4000, 0x4000, rom[boot_off:boot_off + boot_len])),
              ("PAGE0.DAT", mem[0:n0])]
     files += [("RAM%d.DAT" % i, mem[a:a + n]) for i, (a, n) in enumerate(runs)]
     files += [("PAGE%d.DAT" % p, d[:(n + 511) // 512 * 512]) for p, (_, d, n) in sorted(pages.items())]
     files += [("BANK%d.DAT" % n, d) for n, d in sorted(levels.items())]
+    files.append(("QSAVE.DAT", bytes(1024)))
     for name, content in files:
         got = disk.add(name, content)
         assert got == lba[name], name

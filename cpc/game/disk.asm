@@ -7,6 +7,7 @@ SECTION "disk", ROM0
 
 IF DEF(DISK)
     FDC_CODE Fd, 1
+    EXPORT FdCmd, FdIn, FdDrain, FdSeekEnd, FdRecal, FdStart, FdStop, FdRead     ; qsave.asm
 
 ; A = GB bank 2..9: load that level into page 4, unless it is the one already there. Keeps nothing.
 DiskLevel::
@@ -20,6 +21,11 @@ DiskLevel::
 OvLoad::
 DiskRead:
     ld [rROMB0], a                  ; maps the page
+    ld hl, $4000
+    ; fall through
+; A = DiskDir entry, HL = destination: read the file there. Maps nothing.
+DiskFile::
+    push hl
     ld e, a
     ld d, 0
     ld hl, DiskDir
@@ -37,11 +43,11 @@ DiskRead:
     pop de
     pop af
     ld b, a
-    ld hl, $4000
+    pop hl
     call FdRead
     jp FdStop
 
-DiskDir::   ds 16 * 3               ; per GB bank: dw first sector, db sectors
+DiskDir::   ds 16 * 3               ; per GB bank (15: the intermission's map): dw first sector, db sectors
 
 SECTION "diskvars", WRAM0
 wPage4::    ds 1                    ; GB bank held by page 4 (0 none)

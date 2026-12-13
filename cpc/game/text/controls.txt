@@ -2,8 +2,10 @@
 ^Left/Right....^ Turn
 ^A/D...........^ Strafe
 ^Space/Ctrl....^ Fire
-^Tab/Q/E.......^ Change weapon
+^1-5...........^ Weapons
 ^Shift+turn....^ Strafe
+^Shift+S.......^ Quick save
+^Shift+L.......^ Quick load
 ^
 Joystick: move and shoot. Hold fire
 button 2 to strafe.

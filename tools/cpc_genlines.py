@@ -4,7 +4,7 @@
 Registers: A err, B major delta, C minor delta, D pixel count, E err save, HL screen pointer.
 Kinds: 0 X-major down, 1 X-major up, 2 Y-major down, 3 Y-major up. x0 <= x1.
 Mode 0, two pixels per byte. Pixel phase k (0 = left): ink is pen 1 = bit 7-k.
-Rows are `row` bytes (the spike: 64, CRTC R1 = 32; the game: 80), scanlines are &800 apart. With 64
+Rows are `row` bytes (the game: 80), scanlines are &800 apart. With 64
 the viewport sits inside one page of each row, so a byte step is `inc l`.
 """
 

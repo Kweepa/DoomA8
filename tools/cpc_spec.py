@@ -57,7 +57,7 @@ def cpc_math():
 
 
 def segments(sc, yaw, ents):
-    """[(edge key, x0, y0, x1, y1)] of the scene (cpc_build.scene()) under the current math."""
+    """[(edge key, x0, y0, x1, y1)] of the scene (cpc_scene.scene()) under the current math."""
     cx, cy, cz = sc["cam"]
     gr.set_scene(*sc["room"])
     out = [(("room", s[0]),) + s[1:] for s in gr.segments(cx, cz, yaw, cy)]

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Small headless Z80 + CPC timing model for tools/cpc_check.py.
+"""Small headless Z80 + CPC timing model for tools/cpc_run.py.
 
 Time is in microseconds: the CPC Gate Array stretches every instruction to whole microseconds.
 Models: Gate Array interrupt every 52 scanlines, VSYNC on PPI port B bit 0, CRTC R12/R13 writes.
-Covers unprefixed, CB and the ED instructions the spike uses. IX / IY raise an error.
+Covers unprefixed, CB and the ED instructions the game uses. IX / IY raise an error.
 H, N and P/V are not computed (nothing tests them here).
 """
 

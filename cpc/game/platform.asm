@@ -46,6 +46,7 @@ Reboot::
     ld [wPadLive], a
     ld [wPadLatch], a
     ld [wPhase], a
+    ld [wGod], a
     call SndInit
     ei
     call MenuRun                    ; sets wDifficulty / wEffectsVol
@@ -81,6 +82,9 @@ Demo::
     ; FlipWait (top of the loop) may write to the screen (the level change in LevelUpdate does, behind
     ; its own screens)
     call CrackTick
+IF DEF(DISK)
+    call QuickPoll
+ENDC
     call UpdateMove
     call LevelUpdate
     call WpnUpdate
@@ -101,6 +105,7 @@ InputReset::
     jr nz, .acc
     ld [wPadLatch], a
     ld [wTurnFrac], a
+    ld [wWpnKey], a
     ldh a, [hFrame]
     ldh [hLastFrame], a
     ei
@@ -317,7 +322,7 @@ KeyScan::
     OUTI_PORT $F792                 ; PPI port A input
     ld hl, wKeys
     ld de, KeyLines
-    ld c, 7
+    ld c, 10
 .line:
     ld a, [de]
     inc de
@@ -331,10 +336,64 @@ KeyScan::
     jr nz, .line
     OUTI_PORT $F782                 ; port A output again
     OUTI_PORT $F600
+    ; 1-5 -> wWpnKey, once per press (the lowest one down): wpn.asm picks the weapon
+    ld a, [wKeys + 5]               ; line 8: 1 bit 0, 2 bit 1
+    and $03
+    ld b, a
+    ld a, [wKeys + 4]               ; line 7: 4 bit 0, 3 bit 1
+    bit 1, a
+    jr z, .no3
+    set 2, b
+.no3:
+    bit 0, a
+    jr z, .no4
+    set 3, b
+.no4:
+    ld a, [wKeys + 7]               ; line 6: 5 bit 1
+    bit 1, a
+    jr z, .no5
+    set 4, b
+.no5:
+    ld a, [wWpnHeld]
+    ld c, a
+    ld a, b
+    ld [wWpnHeld], a
+    and a
+    jr z, .wdone
+    cp c
+    jr z, .wdone                    ; still held
+    ld c, 0
+.wk:
+    inc c
+    rrca
+    jr nc, .wk
+    ld a, c
+    ld [wWpnKey], a
+.wdone:
+    ; newly pressed keys -> the cheat queue (cheats.asm): code = wKeys index * 8 + bit
+    ld hl, wKeys
+    ld bc, wCkPrev
+    ld e, 0
+.ck:
+    ld a, [bc]
+    ld d, a
+    ld a, [hl]
+    ld [bc], a
+    ld a, d
+    cpl
+    and [hl]
+    call nz, CkPush
+    inc hl
+    inc bc
+    ld a, e
+    add 8
+    ld e, a
+    cp 10 * 8
+    jr c, .ck
     ld bc, 0
     ld hl, wKeys
     ld a, [hl+]
-    REPT 5
+    REPT 8
     or [hl]
     inc hl
     ENDR
@@ -380,15 +439,11 @@ KeyScan::
     jr z, .d0
     set 4, c
 .d0:
-    inc hl                          ; line 7: W 3, E 2, S 4, D 5
+    inc hl                          ; line 7: W 3, S 4, D 5
     bit 3, [hl]
     jr z, .e0
     set 2, c
 .e0:
-    bit 2, [hl]
-    jr z, .e1
-    set 6, c
-.e1:
     bit 4, [hl]
     jr z, .e2
     set 3, c
@@ -397,19 +452,11 @@ KeyScan::
     jr z, .e3
     set 1, b                        ; strafe right
 .e3:
-    inc hl                          ; line 8: esc 2, Q 3, tab 4, A 5
+    inc hl                          ; line 8: esc 2, A 5
     bit 2, [hl]
     jr z, .f0
     set 7, c
 .f0:
-    bit 3, [hl]
-    jr z, .f1
-    set 6, c
-.f1:
-    bit 4, [hl]
-    jr z, .f2
-    set 6, c
-.f2:
     bit 5, [hl]
     jr z, .f3
     set 0, b                        ; strafe left
@@ -441,7 +488,7 @@ KeyScan::
     ret
 
 KeyLines:
-    db $40, $41, $42, $45, $47, $48, $49
+    db $40, $41, $42, $45, $47, $48, $49, $46, $43, $44
 
 MACRO HoldTick                      ; \1 = hJoy bit in C; HL = counter, advances; +4 ticks, saturating
     bit \1, c
@@ -476,7 +523,9 @@ SECTION "platvars", WRAM0
 wCurCfg::   ds 1                    ; RAM configuration of the mapped bank
 wTicks::    ds 1                    ; 300 Hz interrupts
 wPhase::    ds 1
-wKeys::     ds 7                    ; keyboard lines 0 1 2 5 7 8 9, 1 = down
+wKeys::     ds 10                   ; keyboard lines 0 1 2 5 7 8 9 6 3 4, 1 = down
+wWpnHeld:   ds 1                    ; 1-5 down at the last scan
+wWpnKey::   ds 1                    ; key 1-5 pressed, 0 none
 wVsyncs::   ds 1                    ; interrupts that saw vsync (video.asm Flip)
 
 SECTION "stack", WRAM0

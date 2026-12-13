@@ -1,7 +1,8 @@
 ; CPC video: mode 0, 80 bytes per CRTC row, 112 x 160 fat-pixel view in rows 0-19 (bytes 12..67), HUD in
 ; rows 20-23. Two buffers at &4000 and &C000. The renderer works in 224 x 160 square coordinates and x
 ; is halved at the pixel. Pens: 0 paper, 1 ink, 2 and 3 red (so red over ink stays red), 4 HUD paper,
-; 5 HUD ink, 6 message ink, 8 muzzle flash, 9 surround, 15 weapon (all bits set: drawn with ORs).
+; 5 HUD ink, 6 message ink, 7 face, 8 muzzle flash and HUD yellow, 10 hair, 11 armour, 12 blue key,
+; 9 surround, 15 weapon (all bits set: drawn with ORs).
 INCLUDE "hw.inc"
 INCLUDE "z80.inc"
 INCLUDE "a8const.inc"
@@ -649,12 +650,16 @@ WpnNextRow::
     pop hl
     ret
 
+SECTION "hudram", ROM0
+INCLUDE "cpchud.inc"                ; HudNibs and the other colour tables, FaceHair
+
 ; ---- HUD ---------------------------------------------------------------------------------------
 ; gbc/hud.asm keeps wHudRows (4 rows of 20 characters, ASCII - 32) and flags changed rows in wHudDirty;
 ; each of the two buffers redraws a flagged row the next time it is drawn. Only the cells that differ
 ; from what that buffer shows (wCpcShown, 80 per buffer) are drawn: the frame time changes a few digits
 ; of its row every frame.
 HudBlit::
+    call HudPens
     call FaceTick
     call HudText
     jp FaceDraw
@@ -748,45 +753,33 @@ HudDrawRow:
     jp z, .same
     and a
     jp z, .blank
+    ld c, a                         ; its colour: a key card's, the message's, or the column's
+    sub HUD_CH_KEY_RED - 32
+    cp 3
+    jr c, .key
+    ld a, [wHudRow]
+    and a
+    ld a, NIB_MSG
+    jr z, .ink
+    ld a, b                         ; B = columns left, 20..1
+    add LOW(HudColNib - 1)
+    jr .look
+.key:
+    add LOW(HudKeyNib)
+.look:
     ld l, a
+    ld h, HIGH(HudNibs)
+    ld a, [hl]
+.ink:
+    ld [wHudNib], a
+    ld l, c
     ld h, 0
     add hl, hl
     add hl, hl
     add hl, hl
     ld bc, HudGlyphs
     add hl, bc
-    ld a, [wHudRow]
-    and a
-    jr z, .msgLines
     call HudGlyph
-    jp .chDone
-.msgLines:
-    ld b, 8
-.msg:                               ; message row: ink pen 6, the font bits in bits 3 / 2
-    ld a, [hl+]
-    ld c, a
-    REPT 3
-    and $C0
-    swap a
-    or $30
-    ld [de], a
-    inc de
-    sla c
-    sla c
-    ld a, c
-    ENDR
-    and $C0
-    swap a
-    or $30
-    ld [de], a
-    dec de
-    dec de
-    dec de
-    ld a, d
-    add 8
-    ld d, a
-    dec b
-    jr nz, .msg
     jp .chDone
 ;  (a space: most cells of the rows that change are blank)
 .blank:
@@ -885,6 +878,8 @@ FaceDraw:
     ld [hl], a
     push bc
     call ScreenIn
+    ld a, NIB_FACE
+    ld [wHudNib], a
     ld a, [wFaceLook]               ; eyes: FaceGfx + 16 * (1 + look)
     inc a
     add a
@@ -903,11 +898,29 @@ FaceDraw:
     ld hl, FaceGfx                  ; head
     ld c, FACE_SCAN
     call .piece
+    call .hair
     ld hl, FaceGfx + 4 * 16         ; mouth
     ld c, FACE_SCAN + 16
     call .piece
 .done:
     jp ScreenOut
+.hair:
+    ld c, FACE_SCAN
+    ld a, FACE_X
+    ROWADDR
+    ld d, h
+    ld e, l
+    ld hl, FaceHair
+    call HudHair
+    ld a, d
+    sub $40
+    ld d, a
+    inc de
+    inc de
+    inc de
+    inc de
+    jp HudHair
+
 ; HL = two glyphs side by side, C = first scanline.
 .piece:
     push hl
@@ -926,25 +939,73 @@ FaceDraw:
     inc de
     jp HudGlyph
 
-; HL = 8 rows of a 1-bit glyph, DE = screen address: HUD ink on HUD paper. Leaves HL past the glyph and
-; DE eight scanlines down. Clobbers A, BC.
+; HL = 8 rows of a 1-bit glyph, DE = screen address: the colour at HudNibs + wHudNib (tools/
+; cpc_gamedata.py hud: a byte for each pair of font bits). Leaves HL past the glyph and DE eight
+; scanlines down. Clobbers A, BC.
 HudGlyph:
-    ld b, 8
-.line:                              ; paper pen 4 = $30; ink pen 5 adds the font bits in bits 7 / 6
+    ld a, [wHudNib]
+    ld b, a
+    ld a, 8
+    ld [wHudLines], a
+.line:
     ld a, [hl+]
+    push hl
     ld c, a
-    REPT 3
-    and $C0
-    or $30
+    ld h, HIGH(HudNibs)
+    REPT 4
+    ld a, c
+    rlca
+    rlca
+    ld c, a
+    and 3
+    or b
+    ld l, a
+    ld a, [hl]
     ld [de], a
     inc de
-    sla c
-    sla c
-    ld a, c
     ENDR
-    and $C0
-    or $30
+    pop hl
+    dec de
+    dec de
+    dec de
+    dec de
+    ld a, d
+    add 8
+    ld d, a
+    ld a, [wHudLines]
+    dec a
+    ld [wHudLines], a
+    jr nz, .line
+    ret
+
+; The hair over the head's two glyphs: HL = 8 rows of mask, DE = screen address. Set pixels go olive.
+HudHair:
+    ld b, 8
+.line:
+    ld a, [hl+]
+    push hl
+    ld c, a
+    ld h, HIGH(HudNibs)
+    REPT 4
+    ld a, c
+    rlca
+    rlca
+    ld c, a
+    and 3
+    add LOW(HairKeep)
+    ld l, a
+    ld a, [de]
+    and [hl]
+    inc l
+    inc l
+    inc l
+    inc l                           ; HairSet
+    or [hl]
     ld [de], a
+    inc de
+    ENDR
+    pop hl
+    dec de
     dec de
     dec de
     dec de
@@ -954,6 +1015,33 @@ HudGlyph:
     dec b
     jr nz, .line
     ret
+
+; The HUD's own pens; the armour's follows its kind (green, or blue for combat armour).
+HudPens:
+    ld hl, HudPenTab
+.p:
+    ld a, [hl+]
+    cp $FF
+    jr z, .arm
+    ld b, $7F
+    OUTC_A
+    ld a, [hl+]
+    OUTC_A
+    jr .p
+.arm:
+    ld b, $7F
+    ld a, PEN_ARMOUR
+    OUTC_A
+    ld a, [wArmorKind]
+    and a
+    ld a, GA_ARMOUR_GREEN
+    jr z, .set
+    ld a, GA_ARMOUR_BLUE
+.set:
+    OUTC_A
+    ret
+
+SECTION "videopal", ROM0
 
 ; gbc/hud.asm PaletteUpdate: A = the room's A8 paper byte; wPalBorder = A8 surround colour.
 CpcPalette::
@@ -1104,6 +1192,8 @@ wCpcHud1::   ds 1
 wHudTodo:    ds 1
 wHudRow:     ds 1
 wCpcShownPtr: ds 2
+wHudNib:     ds 1                   ; HudGlyph's colour
+wHudLines:   ds 1
 wHudDelta:   ds 2
 wFaceLook:   ds 1                   ; 0 left, 1 centre, 2 right
 wFaceDue:    ds 1                   ; wVsyncs of the next look

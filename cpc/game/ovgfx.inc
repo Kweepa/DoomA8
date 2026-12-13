@@ -1,14 +1,11 @@
 ; Drawing for the menu and intermission overlays: screen A only (the overlay itself sits in screen B's
 ; page), 200 lines. OVGFX emits the routines with label prefix \1; each overlay has its own
 ; copy. \2 = how text is drawn:
-;   0: mode 0, 20 columns of 8 fat pixels, the 8 x 8 font at double height (intermission)
+;   0: mode 0: no text routines (inter.asm draws its own over the map)
 ;   1: mode 1, 40 columns of 8 pixels, 8 x 8 font (menu, below the mode split);
 ;      inks MN_INK_*
 DEF OV_SCREEN EQU $C000
 DEF MN_ROW_BYTES EQU 80             ; CRTC R1 = 40 (video.asm ROW_BYTES)
-DEF INK_WHITE EQU $C0               ; both pixels of a byte in pen 1
-DEF INK_YELLOW EQU $0C              ; pen 2
-DEF INK_RED EQU $CC                 ; pen 3
 DEF MN_INK_WHITE EQU $F0            ; mode 1: all four pixels of a byte in pen 1
 DEF MN_INK_YELLOW EQU $0F           ; pen 2
 
@@ -144,94 +141,12 @@ IF \2 == 1
     pop bc
     pop hl
     ret
-ELSE
-\1Char:
-    push hl
-    push bc
-    push de
-    sub 32
-    ld l, a
-    ld h, 0
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    ld bc, \1Font
-    add hl, bc
-    ld a, 8
-    ld [\1Rows], a
-.row:                               ; each font row on two scanlines of one character row
-    ld a, [hl+]
-    ld b, a
-    push de
-    REPT 4                          ; two font pixels a byte
-    ld c, 0
-    sla b
-    jr nc, .l\@
-    ld c, $AA
-.l\@:
-    sla b
-    jr nc, .r\@
-    ld a, c
-    or $55
-    ld c, a
-.r\@:
-    ld a, [\1Colour]
-    and c
-    ld [de], a
-    ld c, a
-    ld a, d
-    add 8                           ; the scanline below (characters start on even ones)
-    ld d, a
-    ld a, c
-    ld [de], a
-    ld a, d
-    sub 8
-    ld d, a
-    inc de
-    ENDR
-    pop de
-    call \1Down
-    call \1Down
-    ld a, [\1Rows]
-    dec a
-    ld [\1Rows], a
-    jr nz, .row
-    pop de
-    inc de
-    inc de
-    inc de
-    inc de
-    pop bc
-    pop hl
-    ret
-ENDC
-
 ; HL = NUL-terminated string, DE = screen address. Returns HL past the NUL.
 \1Text:
     ld a, [hl+]
     and a
     ret z
     call \1Char
-    jr \1Text
-
-IF \2 == 0
-; HL = string, D = row: centred on the 20 columns.
-\1Centre:
-    push hl
-    ld b, 0
-.len:
-    ld a, [hl+]
-    and a
-    jr z, .got
-    inc b
-    jr .len
-.got:
-    ld a, 20
-    sub b
-    srl a
-    ld e, a
-    call \1At
-    pop hl
     jr \1Text
 ENDC
 

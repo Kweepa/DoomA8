@@ -31,15 +31,16 @@ SNA = os.path.join(OUT, "doomcpc.sna")
 GEN = os.path.join(OUT, "gen")
 SRC, OBJ = (os.path.join(OUT, d) for d in ("src", "obj"))
 RGBDS = os.environ.get("RGBDS", r"C:\dev\tools\rgbds")
+FRAME_MS = 0                        # 1 = last frame time in ms under the armour number; 0 for release
 
 GBC_MODULES = ["vars", "data", "world", "collide", "doors", "objects", "wpn",
                "combat", "ai", "hud", "player", "level", "input", "music"]
-CPC_MODULES = ["platform", "rmath", "rrender", "rentity", "video", "sound", "menu", "inter", "disk", "boot"]
+CPC_MODULES = ["platform", "rmath", "rrender", "rentity", "video", "sound", "menu", "inter", "disk", "qsave", "cheats", "boot"]
 GENERATORS = ["gbc_a8const", "gbc_genmap", "gbc_genworld", "gbc_genent", "gbc_genobj", "gbc_genwpn",
               "gbc_genwpntab", "gbc_gensound", "gbc_game"]
 VRAM_SECTIONS = {"mapram", "wpnbufs"}       # &8000-&9FFF; every other variable goes to &A000-&BFFF
 # ROM0 sections that run from RAM instead (ROM0 overflows): -> "VRAM" / "SRAM"
-RAM_CODE = {"tables_video": "SRAM", "sounddata": "SRAM", "stamps": "VRAM"}
+RAM_CODE = {"tables_video": "SRAM", "sounddata": "SRAM", "stamps": "VRAM", "qsave": "SRAM", "hudram": "SRAM"}
 SNA_PAGES = {1: [13], 4: [2], 5: [10], 6: [1], 7: [11]}     # page -> GB banks (snapshot: menu, level 1)
 
 
@@ -78,6 +79,7 @@ def generate():
     put(os.path.join(GEN, "ents.inc"), ents[:a] + ents[b:] + stamp_inc)
     put(os.path.join(GEN, "cpctables.inc"), cpc_gamedata.tables())
     put(os.path.join(GEN, "cpcface.inc"), cpc_gamedata.face())
+    put(os.path.join(GEN, "cpchud.inc"), cpc_gamedata.hud())
     put(os.path.join(GEN, "gen_lines.inc"), cpc_gamedata.line_bodies())
     put(os.path.join(GEN, "cpcconst.inc"),
         "DEF WPN_BODY_MAX EQU %d\nDEF WPN_FLASH_MAX EQU %d\nDEF SPLAT_WB EQU %d\nDEF SPLAT_H EQU %d\n"
@@ -206,6 +208,8 @@ def image(rom_path, sym):
     mem = bytearray(0x20000)
     mem[0:0x4000] = bank(0)
     for s in RAM_CODE:
+        if "__rom_" + s not in sym:               # not every build has every one (tools/zx_game.py)
+            continue
         (b, a), (_, ram), (_, end) = sym["__rom_" + s], sym["__ram_" + s], sym["__end_" + s]
         off = b * 0x4000 + a - 0x4000
         mem[ram:end] = rom[off:off + end - ram]
@@ -250,7 +254,7 @@ def compile_game(disk=False):
     SRC, OBJ = os.path.join(odir, "src"), os.path.join(odir, "obj")
     generate()
     prepare()
-    objs, widened = assemble(["DISK=1"] if disk else ["SNAMENU=1"])
+    objs, widened = assemble(["DISK=1" if disk else "SNAMENU=1"] + ["FRAME_MS=1"] * FRAME_MS)
     rom, sym_path, mp = link(objs, odir)
     return rom, symbols(sym_path), mp, widened
 

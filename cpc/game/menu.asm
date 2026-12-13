@@ -15,7 +15,9 @@
 INCLUDE "hw.inc"
 INCLUDE "z80.inc"
 INCLUDE "ovgfx.inc"
+INCLUDE "unpack.inc"
 
+DEF MN_DATA EQU $5000              ; tools/cpc_dsk.py MENU_DATA
 DEF SKULL_BLINK EQU 24              ; 60 Hz ticks per skull frame
 DEF PAD_UP EQU $04
 DEF PAD_DOWN EQU $08
@@ -84,10 +86,7 @@ wSplitInks:: ds 6                   ; pens 1..3 above the split, then below
 
 IF DEF(DISK) || DEF(SNAMENU)
 SECTION "menu", ROMX, BANK[13]
-INCLUDE "menuov.inc"
-MnFont:
-INCLUDE "menufont.inc"
-
+INCLUDE "menucon.inc"
 wMenuId:      db 0
 wMenuItem:    db 0
 wMenuSize:    db 0
@@ -110,7 +109,44 @@ wMenuLine:    db 0
 
     OVGFX Mn, 1
 
+IF DEF(DISK)
+    ZXUNPACK Mn
+
+MnPack:   dw 0, 0                   ; the packed data's address and length (tools/cpc_dsk.py)
+
+; The file holds the data packed, straight after the code: move it to the end of the page, then unpack
+; it to where it was linked (MN_DATA), which it may overlap from below.
+MnLoadData:
+    ld a, [MnPack]
+    ld l, a
+    ld a, [MnPack + 1]
+    ld h, a
+    ld a, [MnPack + 2]
+    ld c, a
+    ld a, [MnPack + 3]
+    ld b, a
+    add hl, bc
+    dec hl                          ; its last byte
+    ld de, $7FFF
+.m:
+    ld a, [hl-]
+    ld [de], a
+    dec de
+    dec bc
+    ld a, b
+    or c
+    jr nz, .m
+    ld h, d
+    ld l, e
+    inc hl
+    ld de, MN_DATA
+    jp MnUnpack
+ENDC
+
 MenuRunB:
+IF DEF(DISK)
+    call MnLoadData
+ENDC
     xor a
     ld [wMenuId], a
     ld [wMenuItem], a
@@ -650,4 +686,9 @@ MenuPages:
     cp [hl]
     jp nz, .page
     ret
+
+SECTION "menudata", ROMX[MN_DATA], BANK[13]
+INCLUDE "menuov.inc"
+MnFont:
+INCLUDE "menufont.inc"
 ENDC

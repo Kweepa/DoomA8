@@ -8,7 +8,7 @@ if not defined WINAPE set "WINAPE=C:\app\WinApe\WinApe.exe"
 
 set "DSK=%~dp0cpc\build\game\doomcpc.dsk"
 if not exist "%DSK%" (
-  echo %DSK% missing - run build-cpcgame.bat first
+  echo %DSK% missing - run build-cpc.bat first
   exit /b 1
 )
 if not exist "%WINAPE%" (

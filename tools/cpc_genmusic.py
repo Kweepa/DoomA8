@@ -4,7 +4,8 @@
 Same stream and instrument formats. SID voices 1-3 play on AY channels A-C; columns 0-4 are AY tone
 periods (12 bits), or the noise period when a voice is in noise class. The player steps at 60 Hz.
 
-Usage: cpc_genmusic.py <outdir>      writes <outdir>/music.inc
+Usage: cpc_genmusic.py <outdir> [AY clock Hz]      writes <outdir>/music.inc (clock: 1 MHz; the ZX
+build passes 1773400)
 """
 import math
 import os
@@ -27,6 +28,9 @@ def noise(hz):
 
 
 def main():
+    global AY_CLOCK
+    if len(sys.argv) > 2:
+        AY_CLOCK = float(sys.argv[2]) / 16
     out = os.path.join(sys.argv[1], "music.inc")
     if os.path.exists(out):
         os.remove(out)

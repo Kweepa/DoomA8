@@ -19,7 +19,9 @@ import cpc_z80  # noqa: E402
 # name -> (keyboard line, bit)
 KEYS = {"up": (0, 0), "right": (0, 1), "down": (0, 2), "enter": (0, 6), "left": (1, 0), "return": (2, 2),
         "shift": (2, 5), "ctrl": (2, 7), "fire": (5, 7), "space": (5, 7), "strafe": (2, 5), "next": (8, 4),
-        "esc": (8, 2), "w": (7, 3), "s": (7, 4), "a": (8, 5), "d": (7, 5), "y": (5, 3), "n": (5, 6)}
+        "esc": (8, 2), "w": (7, 3), "s": (7, 4), "l": (4, 4), "a": (8, 5), "d": (7, 5), "y": (5, 3), "n": (5, 6),
+        "1": (8, 0), "2": (8, 1), "3": (7, 1), "4": (7, 0), "5": (6, 1), "q": (8, 3), "e": (7, 2),
+        "6": (6, 0), "7": (5, 1), "8": (5, 0), "9": (4, 1), "i": (4, 3), "k": (4, 5), "m": (4, 6), "p": (3, 3), "f": (6, 5)}
 
 
 SPLIT_LINE = 94
@@ -29,7 +31,7 @@ class FDC:
     """uPD765A with one 3" drive holding a standard .dsk: the commands the game's loader uses. No
     timing: it is always ready."""
 
-    LEN = {0x03: 3, 0x07: 2, 0x08: 1, 0x0F: 3, 0x46: 9}
+    LEN = {0x03: 3, 0x07: 2, 0x08: 1, 0x0F: 3, 0x45: 9, 0x46: 9}
 
     def __init__(self, dsk):
         self.sectors = {}
@@ -46,8 +48,11 @@ class FDC:
         self.track = 0
         self.irq = None
         self.reads = 0
+        self.writing, self.writes, self.protect = None, 0, False
 
     def status(self):
+        if self.writing:
+            return 0xB0
         if self.data:
             return 0xF0
         if self.result:
@@ -60,6 +65,14 @@ class FDC:
         return self.result.pop(0) if self.result else 0xFF
 
     def write(self, v):
+        if self.writing:
+            key, got, end = self.writing
+            got.append(v)
+            if len(got) == 512:
+                self.sectors[key] = bytes(got)
+                self.writes += 1
+                self.writing, self.result = None, end
+            return
         assert not self.data and not self.result, "FDC command during a transfer"
         self.cmd.append(v)
         op = self.cmd[0]
@@ -73,6 +86,14 @@ class FDC:
         elif op == 0x08:
             self.result = [0x80] if self.irq is None else [self.irq, self.track]
             self.irq = None
+        elif op == 0x45:
+            assert self.motor, "write with the motor off"
+            assert c[2] == self.track, "write C %d on track %d" % (c[2], self.track)
+            end = [0x40, 0x80, 0, c[2], c[3], c[4], c[5]]
+            if self.protect:
+                self.result = [0x40, 0x02, 0, c[2], c[3], c[4], c[5]]
+            else:
+                self.writing = (c[2], c[3], c[4]), [], end
         elif op == 0x46:
             assert self.motor, "read with the motor off"
             assert c[2] == self.track, "read C %d on track %d" % (c[2], self.track)

@@ -1,4 +1,4 @@
-; Renderer and game math, hand-written Z80 from the spike (cpc/math.asm) with the register contracts
+; Renderer and game math, hand-written Z80 with the register contracts
 ; of gbc/math.asm. Spec: tools/gbc_room.py (bit-exact). A' is scratch; the interrupt leaves it alone.
 INCLUDE "hw.inc"
 INCLUDE "z80.inc"

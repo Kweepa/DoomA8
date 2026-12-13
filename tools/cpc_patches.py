@@ -49,7 +49,8 @@ def objects(t, n):
     t = sub(t, n, "sub EMUZ_OY\n", "sub SPLAT_OY\n")
     t = sub(t, n, "cp VIEW_ROWS * 8 - 21", "cp VIEW_ROWS * 8 - SPLAT_H")
     t = sub(t, n, "ld a, VIEW_ROWS * 8 - 21", "ld a, VIEW_ROWS * 8 - SPLAT_H")
-    t = cut(t, n, "; BC = image: db wb, h, ox, oy then wb columns", "; A8 splat_track")   # video.asm
+    # StampImage is video.asm's; DrawMuzzle fell through into the GBC one
+    t = cut(t, n, "; BC = image: db wb, h, ox, oy then wb columns", "; A8 splat_track", "    jp StampImage\n\n")
     t = cut(t, n, "; B = x, C = y (inside the viewport): one red pixel", "; ---- projectile circle")
     return t
 
@@ -59,6 +60,30 @@ def world(t, n):
                "    ld [wLevelBank], a\n    call CpcLevelLoad\n    ld [rROMB0], a\n")
 
 
+def level(t, n):
+    # trigger doors never hid again: `add hl, bc` lost the timer's borrow (fixed in gbc/ after the pin)
+    return sub(t, n, """    ld [hl], a
+    ld hl, wUhHi
+    add hl, bc
+    ld a, [hl]
+    sbc 0
+    ld [hl], a
+    pop hl
+    jr nc, .n
+""", """    ld [hl], a
+    pop hl
+    jr nc, .n
+    push hl
+    ld hl, wUhHi
+    add hl, bc
+    ld a, [hl]
+    sub 1
+    ld [hl], a
+    pop hl
+    jr nc, .n
+""")
+
+
 def wpn(t, n):
     t = cut(t, n, "    ; OBJ palettes: 0 = ink", "; ---- game-frame update", "    ret\n\n")
     t = cut(t, n, "; ---- VBlank: tile upload + OAM", None)
@@ -66,6 +91,8 @@ def wpn(t, n):
 
 
 def combat(t, n):
+    # cpc/game/cheats.asm god mode: no damage at all (A8 take_damage)
+    t = sub(t, n, "PlayerDamage::\n    ld c, a\n", "PlayerDamage::\n    ld c, a\n    ld a, [wGod]\n    and a\n    ret nz\n")
     # level finished: platform.asm CpcNextLevel (snapshot, load, intermission, HUD)
     start = "IF !DEF(TEST_EXIT) && !DEF(LIVETEST)\n    push af\n    ld a, BANK(ImSnapB)"
     t = cut(t, n, start, "; ---- player shots", "    jp CpcNextLevel\n\n")
@@ -109,19 +136,82 @@ def hud(t, n):
     return t
 
 
+def frame_ms(t, n, col):
+    """FRAME_MS builds: the frame time as three digits from column col of the bottom row, up to 989 ms
+    (video.asm CpcFrameMs; the GBC's "ms" label does not fit and its FrameMs stops at 255)."""
+    return cut(t, n, "    ld hl, wHudRows + HUD_R17 + COL_ARMOUR - 1", "ENDC\n",
+               "    ld hl, wHudRows + HUD_R17 + %s\n    call CpcFrameMs\n" % col)
+
+
 def cpc_hud_layout(t, n):
     """CPC only (the Spectrum lays out its own, tools/zx_game.py): ammo, health, the face, armour, keys, and
     the key cards in two columns as on the A8 (blue right, yellow left, red right). video.asm StatDelta
     places the cells."""
+    t = sub(t, n, "\nMsgShow:\n", "\nMsgShow::\n")     # cpc/game/qsave.asm
     t = sub(t, n, "DEF COL_AMMO     EQU 2 ", "DEF COL_AMMO     EQU 0 ")
     t = sub(t, n, "DEF COL_HEALTH   EQU 7", "DEF COL_HEALTH   EQU 4")
-    t = sub(t, n, "wHudRows + HUD_R17 + COL_ARMOUR - 1", "wHudRows + HUD_R17 + COL_ARMOUR")
+    t = frame_ms(t, n, "COL_ARMOUR + 1")
     t = sub(t, n, "[wHudRows + HUD_R15 + COL_KEYS]", "[wHudRows + HUD_R15 + COL_KEYS + 1]")
     t = sub(t, n, "[wHudRows + HUD_R17 + COL_KEYS]", "[wHudRows + HUD_R17 + COL_KEYS + 1]")
     return t
 
 
-CPC_ONLY = {"hud.asm": cpc_hud_layout}
+def cpc_wpn_keys(t, n):
+    """CPC only (the Spectrum has its own, tools/zx_game.py): keys 1-5 pick a weapon, in place of the SELECT
+    cycle. 1 is the chainsaw if held, and the fist when the chainsaw is already up (Doom's slot 1); 2-5 pistol,
+    shotgun, chaingun, rocket launcher. Weapons not held are ignored."""
+    return cut(t, n, "    ldh a, [hJoy]\n    and JOY_SELECT\n", ".noSwitch:\n", """    ld a, [wWpnKey]                  ; platform.asm KeyScan
+    and a
+    jr z, .noSwitch
+    ld b, a
+    xor a
+    ld [wWpnKey], a
+    dec b
+    jr nz, .slot
+    ld a, [wWpnCur]                  ; key 1
+    cp 5                             ; the chainsaw (WPN_*)
+    ld a, 0
+    jr z, .try                       ; saw up: the fist
+    ld a, [wHaveWpn]
+    and 1 << 5
+    ld a, 5
+    jr nz, .try
+    xor a
+    jr .try
+.slot:
+    ld e, b
+    ld d, 0
+    ld hl, .keys25 - 1
+    add hl, de
+    ld a, [hl]
+.try:
+    ld c, a                          ; C = weapon id
+    ld b, a
+    inc b
+    ld a, $80
+.bit:
+    rlca
+    dec b
+    jr nz, .bit                      ; A = 1 << id
+    ld hl, wHaveWpn
+    and [hl]
+    jr z, .noSwitch
+    ld a, [wWpnCur]
+    cp c
+    jr z, .noSwitch
+    ld a, c
+    ld [wWpnCur], a
+    xor a
+    ld [wWpnTimer], a
+    ld [wWpnAnim], a
+    ld [wFlashTimer], a
+    jr .noSwitch
+.keys25:                             ; keys 2-5
+    db 4, 1, 2, 3                    ; pistol, shotgun, chaingun, rocket launcher
+""")
+
+
+CPC_ONLY = {"hud.asm": cpc_hud_layout, "wpn.asm": cpc_wpn_keys}
 
 
 AY_MUSIC_OUT = """; ---- output (AY) ----------------------------------------------------------------------------------------------
@@ -268,6 +358,8 @@ MusSilence:
 
 
 def ai(t, n):
+    # melee damage: the saw bite flag overwrote the roll before it was saved (fixed in gbc/ after the pin)
+    t = sub(t, n, "    ld a, 1\n    ldh [hSawBite], a\n    push af\n", "    push af\n    ld a, 1\n    ldh [hSawBite], a\n")
     # The two per-frame enemy loops: find the next enemy of the player's room with CPIR instead of
     # computing each slot's addresses in turn. Same enemies, same order, wObjI ends at wEnN.
     head = ".lp:\n    ENPTR wEnState\n    ld a, [hl]\n    cp EN_GONE\n    jr z, .next\n"
@@ -312,4 +404,4 @@ EnNextHere:
 
 
 PATCHES = {"ai.asm": ai, "hw.inc": hw, "vars.asm": vars_, "objects.asm": objects, "world.asm": world, "wpn.asm": wpn, "combat.asm": combat,
-           "hud.asm": hud, "music.asm": music}
+           "hud.asm": hud, "music.asm": music, "level.asm": level}

@@ -7,10 +7,17 @@ INCLUDE "hw.inc"
 INCLUDE "z80.inc"
 INCLUDE "a8const.inc"
 
+IF DEF(ZX)                           ; the Spectrum's AY runs at 1.7734 MHz: periods x 1.77, 31 at most
+DEF NOISE_BITE EQU 16
+DEF NOISE_FIRE EQU 27
+DEF NOISE_IDLE EQU 31
+DEF NOISE_ELEV EQU 31
+ELSE
 DEF NOISE_BITE EQU 9                ; AY noise periods
 DEF NOISE_FIRE EQU 15
 DEF NOISE_IDLE EQU 31
 DEF NOISE_ELEV EQU 28
+ENDC
 DEF MIXER_TONES EQU $38             ; all tones on, all noise off, port A an input (keyboard)
 DEF MIXER_NOISEC EQU $1C            ; noise on C instead of its tone
 
@@ -47,6 +54,13 @@ ENDM
 
 ; E = register, D = value. Clobbers BC.
 AyWrite::
+IF DEF(ZX)                          ; Spectrum 128: &FFFD selects, &BFFD writes
+    ld bc, $FFFD
+    OUTC_A_E
+    ld b, $BF
+    OUTC_A_D
+    ret
+ENDC
     ld b, $F4
     OUTC_A_E
     OUTI_PORT $F6C0
@@ -202,12 +216,13 @@ SndTick::
     jp nc, .stop
     inc [hl]
     ld d, a
+    CHP hSndPH                       ; high byte first: CHP's own add would lose the low byte's carry
+    ld b, [hl]
     CHP hSndPL
     ld a, [hl]
     add d
     ld e, a
-    CHP hSndPH
-    ld a, [hl]
+    ld a, b
     adc 0
     ld d, a
     ld a, [de]                       ; PC-speaker byte
@@ -217,12 +232,24 @@ SndTick::
     ld h, 0
     ld e, a
     ld d, 0
+IF DEF(ZX)
+    add hl, hl
+    add hl, hl
+    add hl, de                       ; 5 b
+    srl e
+    add hl, de                       ; + b / 2
+    srl e
+    srl e
+    srl e
+    add hl, de                       ; + b / 16: 5.56 b (110837 / Hz)
+ELSE
     add hl, hl
     add hl, de                       ; 3 b
     srl e
     srl e
     srl e
     add hl, de                       ; + b / 8
+ENDC
     ld a, c                          ; period registers 2 ch, 2 ch + 1
     add a
     ld e, a
