@@ -451,7 +451,11 @@ DrawEdges::
 .slow:
     ld a, d
     and b
-    jr nz, .edgeNext                ; same side outside, or both behind ($80 & $80)
+    jr z, .clip
+    add a
+    call c, NearVert                ; both behind ($80 & $80)
+    jr .edgeNext                    ; or the same side outside
+.clip:
     ld a, e
     ld [wVa], a
     ld [wMe], a
@@ -588,6 +592,7 @@ PointFor:
     ld l, a
     ld a, [wDst + 1]
     ld h, a
+StorePt:                            ; BC, DE -> HL
     ld a, c
     ld [hl+], a
     ld a, b
@@ -917,3 +922,88 @@ ClipDraw:
     ld a, [wPts + 6]
     ld e, a
     jp DrawLine
+
+; Edge E-C with both ends behind the near plane. A vertical one 1/8 to 1 unit ahead (a crate corner at
+; the eye) still crosses the view: project it with everything times 8.
+NearVert:
+    ld a, e
+    ld [wMe], a
+    ld a, c
+    ld [wOth], a
+    ld c, 0
+    call .same
+    ret nz
+    ld c, 64
+    call .same
+    ret nz
+    ld a, d
+    and a
+    ret nz                          ; Z' < 0
+    ld a, e
+    cp 32
+    ret c
+    call .times8
+    call SetRecip
+    ld a, [wMe]
+    ld hl, wPts
+    call .point
+    ld a, [wOth]
+    ld hl, wPts + 4
+    call .point
+    jp ClipDraw
+; DE = field C of wMe; Z = the same in wOth.
+.same:
+    ld a, [wMe]
+    call GetV
+    ld a, [wOth]
+    call GetV2
+    ld a, e
+    cp l
+    ret nz
+    ld a, d
+    cp h
+    ret
+; A = vertex, HL -> its x, y words.
+.point:
+    push hl
+    push af
+    ld c, 0
+    call .proj
+    ld hl, 64
+    add hl, de
+    pop af
+    push hl
+    ld c, 32
+    call .proj
+    ld a, 56
+    sub e
+    ld e, a
+    ld a, 0
+    sbc d
+    ld d, a
+    pop bc
+    pop hl
+    jp StorePt
+; A = vertex, C = field -> DE projected. Limited to +-256 first: further out is off the screen at Z' < 256.
+.proj:
+    call GetV
+    ld a, d
+    and a
+    jr z, .ok
+    inc a
+    jr z, .ok
+    bit 7, d
+    ld de, 256
+    jr z, .ok
+    ld d, HIGH(-256)
+.ok:
+    call .times8
+    jp ProjectMul
+.times8:
+    ld c, 3
+.sh:
+    sla e
+    rl d
+    dec c
+    jr nz, .sh
+    ret

@@ -37,6 +37,7 @@ hR::         ds 1                   ; 8-bit reciprocal for ProjectMul
 hS::         ds 1                   ; shift for ProjectMul
 hSh::        ds 1                   ; SMulSh8 product shift
 hRnd::        ds 1                   ; LFSR state (never 0)
+hQsLoad::    ds 1                   ; gbc/qsave.asm QsCopy: 0 game -> slot, 1 slot -> game
 
 ; Framebuffer: 16 columns x 224 B at $C000-$CDFF. $CE00-$CEFF is free (hot vars);
 ; the stack owns $CF00-$CFFF (STACK_TOP = $D000).
@@ -601,13 +602,22 @@ wHoldTL::     ds 1
 wHoldSR::     ds 1
 wHoldSL::     ds 1
 wPadLive::    ds 1                   ; pad as of the last timer tick (hJoy layout)
-wPadLatch::   ds 1                   ; A / Select / Start seen since the last frame (taps shorter than a frame)
+wPadLatch::   ds 1                   ; A / B / Select / Start seen since the last frame (taps shorter than a frame)
 wTurnFrac::   ds 1                   ; fractional yaw (1/256 unit) carried between frames
 
 SECTION "fbvars", WRAMX, BANK[1]
 wFbProbe::    ds 1                  ; FloorBelow: highest surface y to consider
 wAiOldY::     ds 1                  ; enemy feet y before the step (EnemyMoveOk)
 wAiFloorY::   ds 1                  ; floor y at the step destination
+
+; Quicksave (gbc/qsave.asm)
+SECTION "qsvars", WRAMX, BANK[1]
+wFaceLook::   ds 1                   ; HUD face: 0 left, 1 centre, 2 right
+wFaceDue::    ds 1                   ; hFrame of the next look
+wArmShown::   ds 1                   ; wArmorKind that HUD palette 6 is coloured for
+wQkPrev::     ds 1                  ; hJoy of the previous frame (new presses)
+wQkMask::     ds 1                  ; 1: A is still down from a save, it does not fire
+wQsMsg::      ds 1                  ; QSM_* for the next HudUpdate, 0 none
 
 ; Menu choices that outlive the menu (A8 mem.asm: difficulty $08FF, effects_vol $08FD, game_complete $08FE).
 SECTION "menuglobals", WRAMX, BANK[1]

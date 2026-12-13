@@ -71,3 +71,13 @@ DEF JOY_A       EQU %00010000
 DEF JOY_B       EQU %00100000
 DEF JOY_SELECT  EQU %01000000
 DEF JOY_START   EQU %10000000
+
+; Quicksave messages (wQsMsg: set by gbc/qsave.asm, shown by HudUpdate).
+DEF QSM_SAVED   EQU 1
+DEF QSM_LOADED  EQU 2
+DEF QSM_NONE    EQU 3
+DEF QSM_FAIL    EQU 4
+
+; HUD armour ink, the CoCo 3's colours (BGR555): green, combat armour blue
+DEF HUD_GREEN    EQU $03E0
+DEF HUD_CBLUE    EQU $7EAA

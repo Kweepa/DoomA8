@@ -256,12 +256,13 @@ SndTick::
     jp nc, .stop
     inc [hl]
     ld d, a
+    CHP hSndPH                       ; high byte first: CHP's own add would lose the low byte's carry
+    ld b, [hl]
     CHP hSndPL
     ld a, [hl]
     add d
     ld e, a
-    CHP hSndPH
-    ld a, [hl]
+    ld a, b
     adc 0
     ld d, a
     ld a, [de]                       ; PC-speaker byte

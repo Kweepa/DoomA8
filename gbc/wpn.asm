@@ -86,6 +86,8 @@ WpnInit::
     ld [wDeadMs], a
     ld [wDeadMs + 1], a
     ld [wAmmoNone], a
+    ld [wQkMask], a                 ; gbc/qsave.asm: else power-on RAM can hold back the first shot
+    ld [wQkPrev], a
     ld [wKills], a
     ld [wWpnTimer], a
     ld [wWpnAnim], a
@@ -143,9 +145,10 @@ WpnUpdate::
     ret z                           ; dead: frozen
 IF DEF(DEBUG)
     ldh a, [hJoy]
-    and JOY_START
-    jr z, .noCheat
-    ld a, $3F                       ; debug cheat (DEBUG builds): all weapons, full ammo
+    and JOY_START | JOY_SELECT
+    cp JOY_START | JOY_SELECT
+    jr nz, .noCheat
+    ld a, $3F                       ; debug cheat (DEBUG builds, Start + Select): all weapons, full ammo
     ld [wHaveWpn], a
     ld a, 99
     ld [wAmmoBul], a

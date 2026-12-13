@@ -6,9 +6,10 @@
 ; labels / title / map name; one 20-column message row with shortened text.
 ;   Doom-style block (Steve): ammo column left, health, armour, key cards column right.
 ;   row 14:      message, centred       "+<item>", "Need a <key> keycard", "Opened elsewhere"
-;   row 15:  {bul                 ]     A8 ammo icons '{' '|' '}' (HUD_CH_BULLET / SHELL / ROCKET)
-;   row 16:  |shl  ^hp  ~arm      \     '^' health, '~' armour (GBC glyphs)
-;   row 17:  }rkt       ms<ms>    [     frame time (FRAME_MS builds only); keys blue / yellow / red
+;   row 15:  {bul     FAC          ]    A8 ammo icons '{' '|' '}' (HUD_CH_BULLET / SHELL / ROCKET)
+;   row 16:  |shl hp  FAC ~arm    \    '~' armour (GBC glyph); health is the number alone
+;   row 17:  }rkt     FAC ms<ms>  [    frame time (FRAME_MS builds only); keys blue / yellow / red
+; The face (cols 9-11) looks about (FaceTick); its own BG palette 4: skin and the CoCo 3 port's hair.
 ; HUD tiles are the A8 UI charset at $9000 (bank 0), tile id = ASCII - 32; the STAT interrupt
 ; switches the HUD rows to $8800 (signed) tile addressing (main.asm StatISR / VBlankISR).
 ;
@@ -27,10 +28,18 @@ DEF HUD_MSG      EQU 0                  ; message row (14) offset in wHudRows
 DEF HUD_R15      EQU 1 * HUD_W
 DEF HUD_R16      EQU 2 * HUD_W
 DEF HUD_R17      EQU 3 * HUD_W
-DEF COL_AMMO     EQU 2                  ; icon column; digits follow
-DEF COL_HEALTH   EQU 7
-DEF COL_ARMOUR   EQU 12
-DEF COL_KEYS     EQU 17
+DEF COL_AMMO     EQU 0                  ; icon column; digits follow
+DEF COL_HEALTH   EQU 5                  ; digits only
+DEF COL_FACE     EQU 9                  ; 3 x 3 tiles, rows 15-17
+DEF HUD_FACE_ID  EQU 96                 ; head 3, eyes left / centre / right 3 each, mouth 3 (after the font)
+DEF FACE_SKIN    EQU $2ABF              ; BGR555 of the CoCo 3's (255,170,85)
+DEF FACE_HAIR    EQU $0A52              ; and (150,150,20)
+DEF HUD_YELLOW   EQU $03FF              ; the CoCo 3 HUD's colours (tools/cc3_gamedata.py): yellow key,
+DEF HUD_RED      EQU $001F              ; health and red key,
+                                        ; armour: HUD_GREEN / HUD_CBLUE (hw.inc, HudBlit uses them too)
+DEF HUD_KEYBLUE  EQU $7D4A              ; and the blue key
+DEF COL_ARMOUR   EQU 13
+DEF COL_KEYS     EQU 18
 DEF CH_HEALTH    EQU $5E                ; '^'
 DEF CH_ARMOUR    EQU $7E                ; '~'
 DEF A8_RED       EQU $46                ; a8irq.asm dli_blood: COLPF1 blood (pixel %10)
@@ -60,6 +69,17 @@ HudInitB::
     ld a, b
     or c
     jr nz, .font
+    ld hl, HudFaceTiles
+    ld de, $9000 + HUD_FACE_ID * 16
+    ld bc, HudFaceTilesEnd - HudFaceTiles
+.face:
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec bc
+    ld a, b
+    or c
+    jr nz, .face
     ld a, 1
     ldh [rVBK], a
     ld hl, VRAM_MAP0
@@ -97,6 +117,34 @@ HudInitB::
     ld [hl+], a
     dec b
     jr nz, .stat
+    ld hl, VRAM_MAP0 + 32 * (HUD_ROW + 1) + COL_FACE    ; the face's cells: palette 4
+    ld de, 32 - 3
+    ld c, 3
+.fr:
+    ld b, 3
+    ld a, 4
+.fc:
+    ld [hl+], a
+    dec b
+    jr nz, .fc
+    add hl, de
+    dec c
+    jr nz, .fr
+    DEF STAT_MAP EQU VRAM_MAP0 + 32 * (HUD_ROW + 1)     ; health, armour and key cells: their colours
+    ld a, 5
+    ld hl, STAT_MAP + 32 + COL_HEALTH
+    ld [hl+], a
+    ld [hl+], a
+    ld [hl], a
+    ld [STAT_MAP + 64 + COL_KEYS], a
+    ld a, 6
+    ld hl, STAT_MAP + 32 + COL_ARMOUR
+    ld [hl+], a
+    ld [hl+], a
+    ld [hl+], a
+    ld [hl], a
+    ld a, 7
+    ld [STAT_MAP + COL_KEYS], a
     xor a
     ldh [rVBK], a
     ld hl, wHudRows
@@ -114,6 +162,7 @@ HudInitB::
     ld a, $0F
     ld [wHudDirty], a
     xor a
+    ld [wQsMsg], a
     ld [wStatusMs], a
     ld [wStatusMs + 1], a
     ld [wHurtMs], a
@@ -131,8 +180,100 @@ HudInitB::
     ldh [rBCPD], a
     dec b
     jr nz, .pal
+    ld a, [wPalStage + 16]              ; palette 4, the face: the stat rows' paper, hair, skin
+    ldh [rBCPD], a
+    ld a, [wPalStage + 17]
+    ldh [rBCPD], a
+    ld a, LOW(FACE_HAIR)
+    ldh [rBCPD], a
+    ld a, HIGH(FACE_HAIR)
+    ldh [rBCPD], a
+    ld a, LOW(FACE_SKIN)
+    ldh [rBCPD], a
+    ld a, HIGH(FACE_SKIN)
+    ldh [rBCPD], a
+    ldh [rBCPD], a                      ; (colour 3, unused)
+    ldh [rBCPD], a
+    ld de, HUD_RED                      ; palette 5: health, red key
+    call .inkPal
+    ld de, HUD_GREEN                    ; 6: armour (HudBlit changes its ink for the combat armour)
+    call .inkPal
+    ld de, HUD_KEYBLUE                  ; 7: blue key
+    call .inkPal
+    xor a
+    ld [wArmShown], a
     xor a
     ld [wPalDirty], a
+    ld a, 1                             ; centre, the first look in 13 VBlanks
+    ld [wFaceLook], a
+    ldh a, [hFrame]
+    add 13
+    ld [wFaceDue], a
+    ret
+
+; One ink palette: the stat rows' paper, then DE three times.
+.inkPal:
+    ld a, [wPalStage + 16]
+    ldh [rBCPD], a
+    ld a, [wPalStage + 17]
+    ldh [rBCPD], a
+    ld b, 3
+.ip:
+    ld a, e
+    ldh [rBCPD], a
+    ld a, d
+    ldh [rBCPD], a
+    dec b
+    jr nz, .ip
+    ret
+
+; After a random wait look left, centre or right, odds 1:2:1 (as the other ports). Counted in VBlanks.
+FaceTick:
+    ld a, [wFaceDue]
+    ld b, a
+    ldh a, [hFrame]
+    sub b
+    bit 7, a
+    ret nz                              ; not yet
+    call Rnd
+    ld b, a
+    rlca
+    rlca
+    and 3                               ; rnd >> 6: 0 left, 1 / 3 centre, 2 right
+    cp 3
+    jr nz, .look
+    ld a, 1
+.look:
+    ld [wFaceLook], a
+    ld a, b                             ; wait 13 + (rnd & 63)
+    and 63
+    add 13
+    ld b, a
+    ldh a, [hFrame]
+    add b
+    ld [wFaceDue], a
+    ret
+
+; The face's nine cells into the stat rows.
+FaceCells:
+    ld hl, wHudRows + HUD_R15 + COL_FACE
+    ld a, HUD_FACE_ID
+    call .three
+    ld a, [wFaceLook]
+    ld b, a
+    add a
+    add b
+    add HUD_FACE_ID + 3
+    ld hl, wHudRows + HUD_R16 + COL_FACE
+    call .three
+    ld hl, wHudRows + HUD_R17 + COL_FACE
+    ld a, HUD_FACE_ID + 12
+.three:
+    ld [hl+], a
+    inc a
+    ld [hl+], a
+    inc a
+    ld [hl], a
     ret
 
 ; ---- per frame -------------------------------------------------------------------------------
@@ -198,6 +339,24 @@ HudUpdateB::
     ld [wStatusMs + 1], a
     call MsgBlank
 .rows:
+    ld a, [wQsMsg]                      ; quicksave / quickload result (A8 qso_m_*)
+    and a
+    jr z, .noQs
+    ld hl, StrSaved
+    dec a
+    jr z, .qs
+    ld hl, StrLoaded
+    dec a
+    jr z, .qs
+    ld hl, StrNoSave
+    dec a
+    jr z, .qs
+    ld hl, StrSaveFail
+.qs:
+    xor a
+    ld [wQsMsg], a
+    call MsgShow
+.noQs:
     ld hl, wHudRows + HUD_R15           ; rows 15-17: spaces, then the fields
     ld b, 3 * HUD_W
     xor a
@@ -205,6 +364,8 @@ HudUpdateB::
     ld [hl+], a
     dec b
     jr nz, .blank
+    call FaceTick
+    call FaceCells
     ld hl, wHudRows + HUD_R15 + COL_AMMO    ; ammo column
     ld a, HUD_CH_BULLET - 32
     ld [hl+], a
@@ -220,9 +381,7 @@ HudUpdateB::
     ld [hl+], a
     ld a, [wAmmoRkt]
     call PutNum3
-    ld hl, wHudRows + HUD_R16 + COL_HEALTH  ; health
-    ld a, CH_HEALTH - 32
-    ld [hl+], a
+    ld hl, wHudRows + HUD_R16 + COL_HEALTH  ; health (no icon)
     ld a, [wHP]
     call PutNum3
     ld hl, wHudRows + HUD_R16 + COL_ARMOUR  ; armour
@@ -231,7 +390,7 @@ HudUpdateB::
     ld a, [wArmor]
     call PutNum3
 IF DEF(FRAME_MS)                        ; off in release; GBC_DEFS=-D FRAME_MS=1 (or the smoke variant) shows it
-    ld hl, wHudRows + HUD_R17 + COL_ARMOUR - 1  ; frame time under the armour: "ms" + 3 digits
+    ld hl, wHudRows + HUD_R17 + COL_ARMOUR  ; frame time under the armour: "ms" + 3 digits
     ld a, 'm' - 32
     ld [hl+], a
     ld a, 's' - 32
@@ -356,8 +515,10 @@ PaletteUpdate:
     call PutA8
     ld a, HUD_STAT_INK
     call PutA8
-    ld a, HUD_STAT_INK
-    call PutA8
+    ld a, LOW(HUD_YELLOW)               ; colour 2: the yellow key's tile
+    ld [hl+], a
+    ld a, HIGH(HUD_YELLOW)
+    ld [hl+], a
     ld a, HUD_STAT_INK
     call PutA8
     ld a, HUD_PF2_STAT                  ; palette 3: message row
@@ -536,6 +697,10 @@ HudKeyReqB::
     ld hl, StrNeedYellow
     jr MsgShow
 
+StrSaved:      db "quicksaved", 0
+StrLoaded:     db "quickloaded", 0
+StrNoSave:     db "no quicksave", 0
+StrSaveFail:   db "save failed", 0
 StrGot:        db "+", 0
 StrNeedYellow: db "Need a \\ keycard", 0
 StrNeedBlue:   db "Need a ] keycard", 0

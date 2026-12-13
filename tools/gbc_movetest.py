@@ -46,7 +46,7 @@ def main():
         latch = 0
         for pad, ticks in segs:
             for _ in range(ticks):
-                latch |= pad & 0xD0
+                latch |= pad & 0xF0
                 for slot, bit in ((0, 2), (1, 3)):
                     acc[slot] = min(255, acc[slot] + (pad >> bit & 1))
                 o = 4 if pad & 0x20 else 2

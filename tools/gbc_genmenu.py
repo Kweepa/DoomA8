@@ -16,7 +16,7 @@ Writes <outdir>/menu_gfx.inc and <outdir>/menu_logo_preview.png:
   Menus: the A8 menu tree minus Quit / Mouse; long labels wrap onto two lines to fit the skull + 17 columns.
   Pages: gbc/text/{controls,order,readthis,credits,ending}.txt, pages split on lines that are only '^'
   (as tools/gen_menu_text.py). At most 20 columns x 9 lines per page (readthis, order, ending, credits: lines word-wrapped to 18 columns first;
-  credits also gets 'Built <d> <mon> <yyyy>.' appended to its last page); drawn on rows 9-17, centred (a 9-line page starts on row 8).
+  credits also gets 'DoomGBC v<version>' and 'Built <d> <mon> <yyyy>.' appended to its last page); drawn on rows 9-17, centred (a 9-line page starts on row 8).
 """
 import os
 import sys
@@ -38,6 +38,7 @@ WRAP = {"readthis": 18, "order": 18, "ending": 18, "credits": 18}               
 
 LOGO_W, LOGO_H = 128, 64
 LOGO_COL = 2                             # BG map column of the logo's left edge (centred on 20)
+VERSION = "1.5"
 SCREEN_COLS = 20
 PAGE_ROW0, PAGE_ROWS = 9, 9              # text pages: rows 9-17 (row 8 blank under the logo)
 MENU_ROW0 = 8                            # first menu row (title or first item); items every other row
@@ -315,7 +316,7 @@ MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 
 def build_stamp():
     d = datetime.date.today()
-    return "Built %d %s %d." % (d.day, MONTHS[d.month - 1], d.year)
+    return ["DoomGBC v%s" % VERSION, "Built %d %s %d." % (d.day, MONTHS[d.month - 1], d.year)]
 
 
 def asm_tiles(s):
@@ -436,10 +437,11 @@ def main():
         pages = load_pages(name, glyphs, WRAP.get(name))
         if name == "credits":                 # build date under the last page
             stamp = build_stamp()
-            check_chars(stamp, glyphs, "build stamp")
-            if len(stamp) > SCREEN_COLS or len(pages[-1]) + 2 > PAGE_ROWS:
+            for s in stamp:
+                check_chars(s, glyphs, "build stamp")
+            if max(map(len, stamp)) > SCREEN_COLS or len(pages[-1]) + 1 + len(stamp) > PAGE_ROWS:
                 die("no room for %r at the end of credits.txt" % stamp)
-            pages[-1] = pages[-1] + ["", stamp]
+            pages[-1] = pages[-1] + ["", *stamp]
         lab_ = "Text" + name.capitalize()
         o.append("%s::" % lab_)
         o.append("    db %d" % len(pages))

@@ -297,6 +297,7 @@ ENDC
     call CrackTick                  ; A8 tick_crack: after the frame time, before the move
     call UpdateMove
     call LevelUpdate
+    call QuickKeys                  ; Start + A / B: quicksave / quickload (before WpnUpdate: A must not fire)
     call WpnUpdate
     call PickupScan
     call CombatUpdate
@@ -379,6 +380,7 @@ LiveStop::                           ; headless test breakpoint (tools/gbc_check
     jr LiveStop
 ENDC
 
+IF DEF(TEST_EXIT)
 ; Draw every line in TestLines. Clobbers all.
 DrawTestSet::
     ld hl, TestLines
@@ -397,6 +399,7 @@ DrawTestSet::
     call DrawLine
     pop hl
     jr .next
+ENDC
 
 ; a = value, hl = dest. Writes two hex-digit tiles (digit d = tile FONT_TILE0 + d).
 PutHex:
@@ -421,12 +424,12 @@ MACRO HoldTick                      ; \1 = hJoy bit in C; HL = counter, advances
     inc hl
 ENDM
 
-; C = pad (hJoy layout): remember it, latch A / Select / Start, count the held directions.
+; C = pad (hJoy layout): remember it, latch the buttons, count the held directions.
 ; Clobbers A, B, HL.
 InputSample::
     ld a, c
     ld [wPadLive], a
-    and $D0                         ; A, Select, Start: latched until the next frame reads them
+    and $F0                         ; A, B, Select, Start: latched until the next frame reads them
     ld b, a
     ld a, [wPadLatch]
     or b
@@ -536,4 +539,6 @@ VBlankISR:
     reti
 
 INCLUDE "font.inc"
+IF DEF(TEST_EXIT)                       ; release: ROM0 is nearly full
 INCLUDE "test_lines.inc"
+ENDC

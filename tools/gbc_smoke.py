@@ -111,8 +111,13 @@ def run_rom():
     # The smoke ROM draws the scene every frame (RenderScene + DrawWorldObjects), so a draw-path hang with
     # awake enemies is caught; the VBlank wait / DMA path is not part of it (WaitVBlank hangs in this ROM).
     os.environ["GBC_DEFS"] = "-D SMOKEDRAW=1 -D SDNODISP=1 -D SDAPPLY=1"
+    built = os.path.join(ROOT, "gbc", "build", "doomgbc_smoke.gbc")
+    if os.path.exists(built):
+        os.remove(built)                    # build-gbc.bat can exit 0 after an assembler error
     subprocess.run(["cmd", "/c", os.path.join(ROOT, "build-gbc.bat"), "smoke"], check=True,
                    stdout=subprocess.DEVNULL)
+    if not os.path.exists(built):
+        sys.exit("gbc_smoke: build-gbc.bat smoke made no ROM (run it to see the error)")
     # Only smoke.inc changes between scenarios: later builds skip the asset generators (~15 s of ~16 s).
     os.environ["GBC_SKIPGEN"] = "1"
     rom = os.path.join(ROOT, "gbc", "build", "doomgbc_smoke.gbc")
@@ -162,8 +167,9 @@ def frame_ms(n):
 
 def hud_rows(hp, armor, bul, shl, rkt, keys, raw_dt, msg=""):
     """The GBC HUD (gbc/hud.asm) as tile ids (ASCII - 32), Doom-style block:
-    row 14 message (centred); ammo column (cols 2-5, rows 15-17); health (row 16, cols 7-10); armour
-    (row 16, cols 12-15) with "ms" + frame time under it; key column (col 17): blue, yellow, red."""
+    row 14 message (centred); ammo column (cols 0-3, rows 15-17); health (row 16, cols 5-8); the face (cols 9-11,
+    rows 15-17; compared as the centre look, see hud_still); armour (row 16, cols 13-16) with "ms" + frame time
+    under it; key column (col 18): blue, yellow, red."""
     row = lambda: [" "] * 20
 
     def put(r, col, icon, v):
@@ -173,20 +179,31 @@ def hud_rows(hp, armor, bul, shl, rkt, keys, raw_dt, msg=""):
     msg = msg[:20]
     c = (20 - len(msg)) // 2
     r14[c:c + len(msg)] = list(msg)
-    put(r15, 2, "{", bul)
-    put(r16, 2, "|", shl)
-    put(r17, 2, "}", rkt)
-    put(r16, 7, "^", hp)
-    put(r16, 12, "~", armor)
-    r17[11:13] = ["m", "s"]
-    r17[13:16] = list("%03d" % frame_ms(raw_dt))
+    put(r15, 0, "{", bul)
+    put(r16, 0, "|", shl)
+    put(r17, 0, "}", rkt)
+    r16[5:8] = list("%03d" % hp)
+    for r, first in ((r15, 96), (r16, 102), (r17, 108)):     # gbc/hud.asm HUD_FACE_ID: head, centre eyes, mouth
+        r[9:12] = [chr(32 + first + i) for i in range(3)]
+    put(r16, 13, "~", armor)
+    r17[13:15] = ["m", "s"]
+    r17[15:18] = list("%03d" % frame_ms(raw_dt))
     if keys & 2:
-        r15[17] = "]"
+        r15[18] = "]"
     if keys & 1:
-        r16[17] = "\\"
+        r16[18] = "\\"
     if keys & 4:
-        r17[17] = "["
+        r17[18] = "["
     return [ord(ch) - 32 for ch in r14 + r15 + r16 + r17]
+
+
+def hud_still(ids):
+    """The HUD with the face's eyes at the centre look: where they are depends on time and Rnd."""
+    ids = list(ids)
+    look = ids[40 + 9]
+    if look in (99, 102, 105):
+        ids[40 + 9:40 + 12] = range(102, 105)
+    return ids
 
 
 def hud_text(ids):
@@ -208,7 +225,7 @@ def scenario_pickups(li):
     ok &= check("state", got == P.tup()[:7], "got %s want %s" % (got, P.tup()[:7]))
     msg = "+" + TH_NAMES[t["type"]] if used else ""
     want = hud_rows(r["hp"], r["armor"], r["bul"], r["shl"], r["rkt"], r["keys"], r["raw_dt"], msg)
-    ok &= check("hud", r["hud"] == want, "got %r want %r" % (hud_text(r["hud"]), hud_text(want)))
+    ok &= check("hud", hud_still(r["hud"]) == want, "got %r want %r" % (hud_text(r["hud"]), hud_text(want)))
     ok &= check("message timer", (0 < r["status_ms"] <= 5000) == used, "status_ms %d" % r["status_ms"])
     return ok
 
@@ -322,8 +339,9 @@ def scenario_weapon(wid, dists, yaw_off, frames, expect, etype=0):
     st, hp0 = r["en_state"][i], A8_META[etype][34]
     if expect == "dead":
         return check("dead", st in (6, 7), "state %d hp %d" % (st, r["en_hp"][i]))
-    if expect == "hurt":
-        return check("hurt", r["en_hp"][i] < hp0, "hp %d of %d" % (r["en_hp"][i], hp0))
+    if expect == "hurt":                # or killed: the last hit leaves HP wrapped below 0, as on the A8
+        return check("hurt", st in (6, 7) and r["kills"] == 1 or st < 6 and r["en_hp"][i] < hp0,
+                     "hp %d of %d state %d kills %d" % (r["en_hp"][i], hp0, st, r["kills"]))
     return check("untouched", r["en_hp"][i] == hp0 and r["kills"] == 0, "hp %d of %d kills %d" % (r["en_hp"][i], hp0, r["kills"]))
 
 
@@ -661,7 +679,136 @@ def scenario_tagged(li):
     return ok
 
 
+QS_SAVE, QS_LOAD = 0x90, 0xA0            # Start + A, Start + B (gbc/qsave.asm)
+QS_KEYS = ("hp", "armor", "kills", "bul", "shl", "rkt", "have", "keys", "wcur", "room", "camx", "camz", "camy",
+           "floor", "falling", "level", "nen", "th", "en_hp", "en_x", "en_z", "en_rot", "en_dir",
+           "door_key", "door_type", "elev_y", "elev_tgt", "on_elev")
+
+
+def qs_state(r):
+    """The QS_KEYS of a dump; enemy columns cut to the live slots (the rest is power-on noise)."""
+    return {k: r[k][:r["nen"]] if k.startswith("en_") else r[k] for k in QS_KEYS}
+
+
+def qs_compare(setup, before, chaos, between=None):
+    """Play `before`, save. Run once stopping there, once going on with `chaos` and loading: the two dumps must agree
+    (living enemies: idle again after the load, and one that wakes turns on that very frame, so no heading for those). `between` checks a third run that stops just before the load."""
+    save = before + [QS_SAVE]
+    setup(save)
+    a = run_rom()
+    ok = check("saved", a["hud"][:20] == hud_msg("quicksaved"), hud_text(a["hud"])[:20])
+    setup(save + chaos)
+    c = run_rom()
+    sa, sc = qs_state(a), qs_state(c)
+    changed = [k for k in QS_KEYS if sc[k] != sa[k]]
+    ok &= check("play went on", len(changed) > 0, "changed: %s" % changed)
+    if between:
+        ok &= between(a, c)
+    setup(save + chaos + [QS_LOAD])
+    b = run_rom()
+    ok &= check("loaded", b["hud"][:20] == hud_msg("quickloaded"), hud_text(b["hud"])[:20])
+    sb = qs_state(b)
+    awake = [i for i in range(a["nen"]) if 0 < a["en_state"][i] < 6 or 0 < b["en_state"][i] < 6]
+    for i in awake:
+        sb["en_rot"][i] = sa["en_rot"][i]
+    bad = [(k, sa[k], sb[k]) for k in QS_KEYS if sa[k] != sb[k]]
+    ok &= check("state as saved", not bad, "differs: %s" % bad)
+    n = a["nen"]
+    want = [st if st >= 6 else None for st in a["en_state"][:n]]
+    ok &= check("enemy states", all(w is None and st < 6 or w == st for w, st in zip(want, b["en_state"])),
+                "saved %s loaded %s" % (a["en_state"][:n], b["en_state"][:n]))
+    return ok
+
+
+def hud_msg(msg):
+    return hud_rows(0, 0, 0, 0, 0, 0, 0, msg)[:20]
+
+
+def scenario_quickload_kill():
+    """Save, kill a possessed with the chaingun, load: it stands again, ammo and counters are back."""
+    L = level(1)
+    e, (px, pz, yaw) = pick_enemy(L, 0)
+
+    def setup(script):
+        pack(L, 1, e["room"], px, pz, yaw, e["y"], wmask=0b010101, wcur=2, hp=200, bul=200, keys=2, script=script)
+    return qs_compare(setup, [0] * 3, [0] + [0x10] * 200,
+                      lambda a, c: check("it died", c["kills"] > a["kills"] and c["bul"] < a["bul"],
+                                         "kills %d bullets %d" % (c["kills"], c["bul"])))
+
+
+def scenario_quickload_dead():
+    """Save at 3 HP, die, load before the level reloads; a save while dead is refused and keeps the slot."""
+    L = level(1)
+    e, (px, pz, yaw) = pick_enemy(L, 3)
+
+    def setup(script):
+        pack(L, 1, e["room"], px, pz, yaw, e["y"], hp=3, script=script)
+    for n in range(20, 240, 12):        # dead, but not yet reloaded (DEATH_HOLD_MS)
+        setup([0, QS_SAVE] + [0] * n)
+        if run_rom()["hp"] == 0:
+            return qs_compare(setup, [0], [0] * n + [QS_SAVE, 0], lambda a, c: check("dead", c["hp"] == 0, "hp %d" % c["hp"]))
+    return check("the player died", False, "never seen at 0 hp")
+
+
+def scenario_quickload_level():
+    """Save in front of the E1M8 end trigger, walk in (the test build goes on to E1M1), load: back in E1M8."""
+    L = level(7)
+    for t in (t for t in triggers(L) if t["pur"] == 1 and t["sy"] >= 2):
+        cx, cz = t["x"] + t["sx"] // 2, t["z"] + t["sz"] // 2
+        for yaw, dx, dz in ((0, 0, -1), (64, -1, 0), (128, 0, 1), (192, 1, 0)):
+            px = cx + dx * (t["sx"] // 2 + 4)
+            pz = cz + dz * (t["sz"] // 2 + 4)
+            P = gw.Player(L, t["room"], px * 256 + 128, pz * 256 + 128, (t["y"] + 3) * 256, yaw, t["y"])
+            if not gw.in_room_inset(P, px, pz) or gw.solid_at(P, px, pz):
+                continue
+
+            def setup(script):
+                pack(L, 7, t["room"], px, pz, yaw, t["y"], hp=250, script=script)
+            return qs_compare(setup, [0] * 2, [0x04] * 40,
+                              lambda a, c: check("left the level", a["level"] == 7 and c["level"] == 0, "level %d" % c["level"]))
+    return check("a spot in front of the end trigger", False, "none")
+
+
+def scenario_quickload_elevator():
+    """Save while the cars of an elevator trigger move: they are back at the same height, still going."""
+    L = level(1)
+    t = next(t for t in triggers(L) if t["pur"] == 4 and t["sy"] >= 2 and any(e["grp"] == t["arg"] for e in elevs(L)))
+
+    def setup(script):
+        pack(L, 1, t["room"], t["x"] + t["sx"] // 2, t["z"] + t["sz"] // 2, 0, t["y"], hp=250, script=script)
+    for n in range(2, 40, 3):           # frames until a car is between two stops
+        setup([0] * n + [QS_SAVE])
+        r = run_rom()
+        if any(tgt != 255 and r["elev_y"][e["idx"]] not in (e["home"], e["dest"])
+               for e in elevs(L) for tgt in [r["elev_tgt"][e["idx"]]]):
+            return qs_compare(setup, [0] * n, [0] * 60,
+                              lambda a, c: check("car moving at the save", a["elev_y"] != c["elev_y"],
+                                                 "y %s -> %s" % (a["elev_y"], c["elev_y"])))
+    return check("a moving car", False, "none seen")
+
+
+def scenario_quickload_empty():
+    """No save in the cart RAM: nothing changes but the message, and Start + A / B never fire or cycle."""
+    L = level(0)
+    sx, sy, sz, _, sroom, _ = L.spawn
+    pack(L, 0, sroom, sx, sz, 0, sy, hp=77, bul=33, script=[0, QS_LOAD])
+    r = run_rom()
+    ok = check("message", r["hud"][:20] == hud_msg("no quicksave"), hud_text(r["hud"])[:20])
+    ok &= check("state kept", (r["hp"], r["bul"], r["level"], r["room"]) == (77, 33, 0, sroom), "hp %d bul %d" % (r["hp"], r["bul"]))
+    pack(L, 0, sroom, sx, sz, 0, sy, bul=33, script=[0, QS_SAVE, QS_SAVE, 0x10, 0x10, 0x10])
+    r = run_rom()
+    ok &= check("the A of a save does not fire", r["bul"] == 33, "bullets %d" % r["bul"])
+    pack(L, 0, sroom, sx, sz, 0, sy, bul=33, script=[0, QS_SAVE, 0x10, 0, 0x10, 0x10])
+    r = run_rom()
+    return ok & check("the next A does", r["bul"] == 32, "bullets %d" % r["bul"])
+
+
 SCENARIOS = {
+    "quickload_kill_e1m2": scenario_quickload_kill,
+    "quickload_dead_e1m2": scenario_quickload_dead,
+    "quickload_other_level": scenario_quickload_level,
+    "quickload_elevator_e1m2": scenario_quickload_elevator,
+    "quickload_empty": scenario_quickload_empty,
     "recoil_shotgun": lambda: scenario_recoil(1),
     "recoil_rocket": lambda: scenario_recoil(3),
     "recoil_pistol": lambda: scenario_recoil(4),

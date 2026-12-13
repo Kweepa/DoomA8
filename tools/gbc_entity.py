@@ -100,8 +100,9 @@ def entity_view(cam_x, cam_z, cam_y, cam_yaw, ox, oz, oy, obj_yaw, mesh_verts, s
 
 
 def culled(Z0, X0, radius):
-    """Cheap view cull on the origin: wholly behind the near plane or outside the 45 degree cone."""
-    zt = Z0 + (radius << 8)
+    """Cheap view cull on the origin: wholly behind the near plane or outside the 45 degree cone, which
+    takes a margin of radius * sqrt 2 (1.5 here)."""
+    zt = Z0 + ((radius + (radius >> 1)) << 8)
     if zt < gr.ZCLIP:
         return True
     return abs(X0) > zt

@@ -322,6 +322,28 @@ HudBlit::
     dec b
     jr nz, .pal
 .palDone:
+    ld a, [wArmorKind]              ; armour ink: green, or combat blue (palette 6 colour 1)
+    ld hl, wArmShown
+    cp [hl]
+    jr z, .armDone
+    ld b, a
+    ldh a, [rLY]
+    sub 144
+    cp 9
+    jr nc, .armDone                 ; not in VBlank: next frame
+    ld [hl], b
+    ld a, $80 | (6 * 8 + 2)
+    ldh [rBCPS], a
+    ld de, HUD_GREEN
+    dec b
+    jr nz, .armInk
+    ld de, HUD_CBLUE
+.armInk:
+    ld a, e
+    ldh [rBCPD], a
+    ld a, d
+    ldh [rBCPD], a
+.armDone:
     ld a, [wHudDirty]
     and a
     ret z
@@ -759,6 +781,27 @@ ENDC
 ELSE
     jp LoadLevel
 ENDC
+
+; Start + A / B (gbc/qsave.asm). A load rebuilds the level, then the slot is applied over it.
+QuickKeys::
+    ld a, BANK(QuickKeysB)
+    ld [rROMB0], a
+    call QuickKeysB
+    and a
+    jr z, .bank
+    dec a
+    call LoadLevel
+    ld a, BANK(QuickRestoreB)
+    ld [rROMB0], a
+    call QuickRestoreB
+    push de
+    call EnterRoom
+    pop af                          ; D: the room's occupied triggers
+    ld [wTrigInside], a
+.bank:
+    ld a, [wLevelBank]
+    ld [rROMB0], a
+    ret
 
 ; ---- player shots ----------------------------------------------------------------------
 

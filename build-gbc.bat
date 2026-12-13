@@ -1,5 +1,7 @@
 @echo off
 setlocal
+set "FAIL="
+REM An "exit /b 1" inside a ( ) block reaches "cmd /c" callers as 0: blocks set FAIL, checked outside.
 cd /d "%~dp0"
 
 REM build-gbc.bat        -> doomgbc.gbc (project root, committed)
@@ -14,8 +16,9 @@ if exist "%~dp0setup-env.bat" call "%~dp0setup-env.bat"
 if not defined RGBDS set "RGBDS=C:\dev\tools\rgbds"
 if not exist "%RGBDS%\rgbasm.exe" (
   echo RGBDS not found at %RGBDS% - set RGBDS in setup-env.bat
-  exit /b 1
+  set "FAIL=1"
 )
+if defined FAIL exit /b 1
 
 set "DEFS="
 set "NAME=doomgbc"
@@ -90,45 +93,47 @@ if not exist gbc\build mkdir gbc\build
 REM GBC_SKIPGEN=1: reuse the gbc\build\*.inc of an earlier run (tools\gbc_smoke.py, after its first build).
 if not defined GBC_SKIPGEN (
   python tools\gbc_a8const.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_hudfont.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_font.py gbc\build\font.inc
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genlines.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_room.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genmap.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genworld.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genent.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genobj.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genwpn.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genwpntab.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_gensound.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_game.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genmenu.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genintermission.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   python tools\gbc_genmusic.py gbc\build
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
 )
+if defined FAIL exit /b 1
 
 set "OBJS="
-for %%F in (main vars line fb bench math render posetest data input world collide doors entity objects wpn combat ai hud player level sound menu music intermission video) do (
+for %%F in (main vars line fb bench math render posetest data input world collide doors entity objects wpn combat ai hud player level qsave sound menu music intermission video) do (
   "%RGBDS%\rgbasm.exe" -Weverything %DEFS% -I gbc\ -I gbc\build\ -o gbc\build\%%F.o gbc\%%F.asm
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 set "FAIL=1"
   call set "OBJS=%%OBJS%% gbc\build\%%F.o"
 )
+if defined FAIL exit /b 1
 
 "%RGBDS%\rgblink.exe" -m gbc\build\%NAME%.map -n gbc\build\%NAME%.sym -o %OUT% %OBJS%
 if errorlevel 1 exit /b 1

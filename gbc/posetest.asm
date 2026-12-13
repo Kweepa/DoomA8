@@ -951,6 +951,7 @@ ELSE
     call UpdateMove
 ENDC
     call LevelUpdate
+    call QuickKeys
     call WpnUpdate
     call PickupScan
     call CombatUpdate

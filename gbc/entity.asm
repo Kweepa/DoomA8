@@ -201,10 +201,14 @@ DrawEntity::
     sbc c
     ld [wEntY0 + 1], a
 
-    ; cull: zt = Z0 + radius*256; behind (zt < 256) or |X0| > zt -> skip
-    ld a, [wEntZ0 + 1]
-    ld b, a
+    ; cull: zt = Z0 + margin*256; behind (zt < 256) or |X0| > zt -> skip. Against a 45 degree edge the
+    ; margin has to be radius * sqrt 2 (here 1.5), or big crates vanish near their corners.
     ld a, [wEntRadius]
+    ld b, a
+    srl a
+    add b
+    ld b, a
+    ld a, [wEntZ0 + 1]
     add b
     ld d, a                         ; zt high
     ld a, [wEntZ0]

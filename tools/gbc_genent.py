@@ -156,6 +156,21 @@ def enttests():
     # a few behind / far cases to exercise the cull
     cases.append((0, 11, 0, 30 * 256, 30 * 256, 38 * 256, 0, 30 * 256, 20 * 256, 35 * 256, 0))
     cases.append((1, 3, 0, 30 * 256, 30 * 256, 38 * 256, 0, 80 * 256, 45 * 256, 35 * 256, 7))
+    # a vertical edge 0.2-0.9 units ahead, inside the near plane (props that have one)
+    for i, name in enumerate(ITEM_ORDER):
+        m = items[name]
+        edge = next((a for a, b in m.edges if m.verts[a][0] == m.verts[b][0] and m.verts[a][2] == m.verts[b][2]
+                     and m.verts[a][1] != m.verts[b][1]), None)
+        if edge is None:
+            continue
+        for k, ahead in enumerate((60, 120, 180, 230)):
+            yaw = (i * 29 + k * 67) & 255
+            a = yaw * 2 * math.pi / 256 + (k - 1.5) * 0.15
+            lx, _, lz = m.verts[edge]
+            cases.append((0, i, 0, 7697, 7771, 38 * 256, yaw, int(7697 + math.sin(a) * ahead - lx * 256 / (1 << m.shift)),
+                          int(7771 + math.cos(a) * ahead - lz * 256 / (1 << m.shift)), 35 * 256, 0))
+    # centre more than the radius outside the 45 degree cone, the near side still in view
+    cases.append((1, 2, 0, 30 * 256, 30 * 256, 38 * 256, 0, 6854, 7725, 35 * 256, 224))
     return cases
 
 

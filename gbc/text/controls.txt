@@ -2,6 +2,8 @@ dpad..Move & turn
 A.....Fire
 B.....Strafe
 Sel...Cycle weapon
+St+A..Quick save
+St+B..Quick load
 ^
 Walk into doors to
 open them.

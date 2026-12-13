@@ -419,9 +419,10 @@ UpdateMove::
     jp z, DeathCamStep
     call ReadJoy
 IF DEF(DEBUG)
-    ldh a, [hJoy]                   ; debug cheat: Start = all keys
-    bit 7, a
-    jr z, .noCheat
+    ldh a, [hJoy]                   ; debug cheat: Start + Select = all keys
+    and JOY_START | JOY_SELECT
+    cp JOY_START | JOY_SELECT
+    jr nz, .noCheat
     ld a, 7
     ld [wHaveKeys], a
 .noCheat:

@@ -7,7 +7,8 @@ CGB-only MBC5+RAM+battery, RGBDS 1.0.4.
 - Menu: up/down move the skull, A / Start select, B back, left/right change the volume; any button turns a text page.
 - D-pad: up/down move, left/right turn. B + left/right: strafe.
 - A: fire. Select: cycle weapon.
-- Start: debug cheat (all keys, weapons, ammo, full HP), only in builds with `GBC_DEFS=-D DEBUG=1` (A8 has none in play).
+- Start + A: quicksave. Start + B: quickload (also while dead). Start is the A8's Shift; A does not fire while it is down.
+- Start + Select: debug cheat (all keys, weapons, ammo, full HP), only in builds with `GBC_DEFS=-D DEBUG=1` (A8 has none in play).
 
 ## What's in
 - Menu (`menu.asm`, ROMX; port of A8 src/menu.asm): the A8 tree without Quit and Mouse. Main: New game, Options,
@@ -132,6 +133,13 @@ CGB-only MBC5+RAM+battery, RGBDS 1.0.4.
   fire rattle, bite re-pitched every tick from the A8 LFSR; `hSawBite` is set by `MeleeShot`) and the elevator rumble
   (`a8_noise`, while `ElevTick` has a car moving and no world effect plays; the saw wins while it is out). POKEY AUDF
   becomes NR43 by nearest LFSR clock; volumes are the A8's scaled 12/15 like the pulses.
+- Quicksave (`qsave.asm`, ROMX; port of A8 a8qsave.asm; ROM0 stub `QuickKeys` between `LevelUpdate` and `WpnUpdate`): one
+  slot in cart RAM (1 KB at $A000: magic, version, checksum, level, map sum, then the fields of `QsInv` / `QsWld` and the map
+  columns of `QsCols`). A load runs `LoadLevel` and applies the slot over it; living enemies wake up idle with their hp.
+  `map_sums.inc` holds a sum of each cooked map: when the level was rebuilt since the save, only the inventory is
+  restored (as on the A8). Bump `QS_VER` when a field table changes, the battery RAM outlives the ROM. Like the A8 slot
+  it does not hold the skill. Moving elevators carry on from where they were (the A8 parks them at their stop);
+  projectiles in flight are not saved.
 - Enemy AI (`ai.asm`, ROM bank 11) is a translation of the A8 code, routine by routine: `enemies_update`,
   `enemy_anim_step`, `eu_idle`, `eu_approach`, `enemy_enter_approach`, `select_dodge_dir`, `enemy_try_step`,
   `damage_enemy` (src/enemy.asm) and the per-type entries of src/ai_poss|pinky|imp|baron.asm. Labels in the
@@ -189,7 +197,7 @@ must `ei` afterwards (it leaves interrupts off), or the TEST_EXIT VBlank wait ne
 | `ent` | `gbc_enttest.py` | 103/0 |
 | `comb` / `pick` | `gbc_combunit.py` / `gbc_pickunit.py` | 0 mismatches (A8 `take_damage` incl. armour class; 68 pickup steps incl. caps, backpack, refusals) |
 | `los` | `gbc_losunit.py` (builds and runs itself) | 600 segments (276 blocked) / 0 |
-| `smoke` | `gbc_smoke.py [name]` | 42 scenarios pass (adds: end / hurt / spawn / unlock triggers, elevator trigger and boarding) |
+| `smoke` | `gbc_smoke.py [name]` | 52 scenarios pass (end / hurt / spawn / unlock triggers, elevator trigger and boarding, quicksave / quickload) |
 
 ROM0 (16 KB) is nearly full in the test builds, which is why the map/world tests are sliced.
 
@@ -197,6 +205,6 @@ ROM0 (16 KB) is nearly full in the test builds, which is why the map/world tests
 - Performance: ~8.5 fps in the E1M1 spawn room. DrawEntity ~29k M-cycles/entity and the serialized HBlank DMA dominate.
   Ideas: axis-aligned statics through the room column path, far-LOD weak perspective for items/enemies,
   overlap game update with DMA, back-face edge culling.
-- Not implemented: blood / wall splats, shootable switches, infighting, door animation and key prompts,
-  SRAM save, radsuit border tint (COL_SUIT_A8), trigger / cheat messages.
+- Not ported: shootable switches, message triggers, the A8's typed cheats (only the `DEBUG` build's
+  Start + Select). Doors have no open / close animation, as on the A8.
 - Enemy scale: pose data is in stick units (editor `LAYOUT_ENEMY_SCALE` = 1/4), so enemies use shift 4 / radius 3.

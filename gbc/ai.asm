@@ -4194,9 +4194,9 @@ MeleeShot:
     swap a
     and $0F
     inc a                            ; (rnd >> 4) + 1
+    push af                          ; the damage
     ld a, 1
     ldh [hSawBite], a
-    push af
     ld a, SND_PUNCH                  ; A8 start_punch / start_saw: SOUND_PUNCH on a hit
     call PlaySound
     pop af

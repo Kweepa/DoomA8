@@ -261,10 +261,13 @@ DoorUnhideTick:
     ld a, [hl]
     sub e
     ld [hl], a
+    pop hl
+    jr nc, .n                        ; (add hl,bc clobbers carry, so the borrow is taken here)
+    push hl
     ld hl, wUhHi
     add hl, bc
     ld a, [hl]
-    sbc 0
+    sub 1
     ld [hl], a
     pop hl
     jr nc, .n
@@ -1293,6 +1296,13 @@ ElevFloorB::
 
 ; GBC level start: every car at its start height, idle.
 ElevInitB::
+    xor a                           ; heights of the unused cars too (saved and compared whole)
+    ld hl, wElevY
+    ld b, 8
+.clrY:
+    ld [hl+], a
+    dec b
+    jr nz, .clrY
     ld a, $FF
     ld hl, wElevTgt
     ld b, 8

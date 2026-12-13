@@ -56,6 +56,36 @@ def a8_hex_table():
     return out
 
 
+def face_tiles():
+    """HudFaceTiles from the repo's ui/ face files: the A8 / BBC face (ui/bbc_face_left / centre / right.png,
+    32 x 24, 1 bit; the head is 22 pixels wide, so the middle 24 columns: 3 x 3 tiles) with the CoCo 3 port's
+    hair colour (ui/cc3_face_hair.png, 16 x 8, stretched over the head: what is not skin there is hair).
+    Colour 1 hair, 2 skin. Rows of 3 tiles: head, eyes left / centre / right, mouth."""
+    from PIL import Image
+    ui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ui")
+    frames = {}
+    for name in ("left", "centre", "right"):
+        im = Image.open(os.path.join(ui, "bbc_face_%s.png" % name)).convert("L")
+        assert im.size == (32, 24)
+        frames[name] = [[2 if im.getpixel((x, y)) >= 64 else 0 for x in range(32)] for y in range(24)]
+    hair = Image.open(os.path.join(ui, "cc3_face_hair.png")).convert("RGB")
+    assert hair.size == (16, 8)
+
+    def skin(x, y):                     # head columns 5..26 over the hair file's 1..14
+        r, g, b = hair.getpixel((1 + max(0, min(21, x - 5)) * 14 // 22, y))
+        return r >= 64 and g <= .8 * r
+
+    head = [[frames["centre"][y][x] and (2 if skin(x, y) else 1) for x in range(32)] for y in range(8)]
+    rows = [head] + [frames[n][8:16] for n in ("left", "centre", "right")] + [frames["centre"][16:24]]
+    data = []
+    for row in rows:
+        for cell in range(3):
+            for line in row:
+                px = line[4 + cell * 8:12 + cell * 8]
+                data += [sum((p >> plane & 1) << (7 - i) for i, p in enumerate(px)) for plane in (0, 1)]
+    return data
+
+
 def main():
     outdir = sys.argv[1]
     os.makedirs(outdir, exist_ok=True)
@@ -70,9 +100,13 @@ def main():
             placeholders.append(chr(code))
         data = []
         for r in rows:
-            data += [r, 0]
+            data += [0, r] if chr(code) == "\\" else [r, 0]   # yellow key: colour 2 (stat palette's yellow)
         out.append("    db " + ",".join("$%02X" % b for b in data) + "   ; %r" % chr(code))
     out.append("HudFontTilesEnd::")
+    face = face_tiles()
+    out.append("HudFaceTiles::   ; tile ids HUD_FACE_ID.. (gbc/hud.asm)")
+    out += ["    db " + ",".join("$%02X" % b for b in face[k:k + 16]) for k in range(0, len(face), 16)]
+    out.append("HudFaceTilesEnd::")
     out.append("A8Pal::   ; BGR555 per A8 colour byte >> 1")
     pal = a8_hex_table()
     for k in range(0, 128, 8):

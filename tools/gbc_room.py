@@ -8,7 +8,7 @@ Pipeline (all integer, sign-magnitude truncation toward zero):
   near  : Z' < ZCLIP (256) is behind
   project (front): zn = Z' >> s with zn in 128..255; R = RECIP[zn-128] (8 bit);
           p = (|v| * R) >> (8 + s); sx = 64 + p(X'), sy = 56 - p(Y')
-  edges : both behind -> skip; one behind -> lerp to z = ZCLIP in view space
+  edges : both behind -> skip (but see edge_segments for vertical ones); one behind -> lerp to z = ZCLIP in view space
           (scaled n/d, see lerp), then project with FOCAL/ZCLIP
   clip  : 16-bit Cohen-Sutherland against 0..127 x 0..111 using lerp
   draw  : Bresenham from gbc_genlines.ref_line
@@ -175,7 +175,8 @@ def poses():
     out = []
     spots = [(22 * 256 + 77, 20 * 256 + 5), (70 * 256 + 200, 22 * 256 + 130),
              (20 * 256 + 17, 60 * 256 + 255), (2 * 256 + 40, 2 * 256 + 9),
-             (40 * 256 + 128, 40 * 256 + 128)]
+             (40 * 256 + 128, 40 * 256 + 128),
+             (39 * 256 + 140, 40 * 256 + 100)]              # under 1 unit from the corner at (40, 40)
     for (x, z) in spots:
         for yaw in range(0, 256, 8):
             out.append((x, z, yaw))
@@ -274,6 +275,13 @@ def edge_segments(verts, edges):
         va, vb = verts[a], verts[b]
         fa, fb_ = va[3], vb[3]
         if not fa and not fb_:
+            # a vertical edge 1/8 to 1 unit ahead still crosses the view: project it times 8
+            if va[0] == vb[0] and va[2] == vb[2] and 32 <= va[2] < ZCLIP:
+                s, zn = norm(va[2] * 8)
+                x, y0, y1 = (project(max(-256, min(256, v)) * 8, RECIP[zn - 128], s) for v in (va[0], va[1], vb[1]))
+                r = clip_line(CX + x, CY - y0, CX + x, CY - y1)
+                if r is not None:
+                    out.append((ei,) + r)
             continue
         pts = []
         for (me, other) in ((va, vb), (vb, va)):
