@@ -38,7 +38,7 @@ WRAP = {"readthis": 18, "order": 18, "ending": 18, "credits": 18}               
 
 LOGO_W, LOGO_H = 128, 64
 LOGO_COL = 2                             # BG map column of the logo's left edge (centred on 20)
-VERSION = "1.5"
+VERSION = "1.6"
 SCREEN_COLS = 20
 PAGE_ROW0, PAGE_ROWS = 9, 9              # text pages: rows 9-17 (row 8 blank under the logo)
 MENU_ROW0 = 8                            # first menu row (title or first item); items every other row

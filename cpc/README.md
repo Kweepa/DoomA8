@@ -10,7 +10,7 @@ run-cpc.bat                :: boot the disk in WinAPE (env WINAPE)
 `FRAME_MS` in `tools/cpc_game.py`: 1 shows the last frame time in ms under the armour number (60 Hz ticks, so steps
 of 17). Off (0) by default.
 
-- `doomcpc.dsk` (also copied to the repo root by the build, v1.5): the whole game. 6128, then `RUN"DOOM`. Single side, full.
+- `doomcpc.dsk` (also copied to the repo root by the build, v1.6): the whole game. 6128, then `RUN"DOOM`. Single side, full.
 - `doomcpc.sna`: menu and E1M1 only (128K snapshot); finishing the level restarts it.
 
 Needs RGBDS (env `RGBDS`, else `C:\dev\tools\rgbds`), Python with Pillow and numpy,

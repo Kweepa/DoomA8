@@ -23,7 +23,7 @@ TOOLS = ROOT / "tools"
 BUILD = ROOT / "build" / "c64"
 ENEMY_DIR = BUILD / "enemies"
 
-C64_VERSION = "1.5"
+C64_VERSION = "1.6"
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 

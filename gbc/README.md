@@ -97,8 +97,8 @@ CGB-only MBC5+RAM+battery, RGBDS 1.0.4.
     screen pixels at FOCAL 100; here the same tests are made on the view-space tangent, so the cones are the same
     angle on the GBC viewport.
   - Rockets: player projectile at `RKT_SPEED_PL`, explodes on a wall / solid / enemy / barrel, splash `RKT_RAD` cells
-    for 16..47 (enemies only), one explosion at a time (`EXPLODE_MS`, the next rocket waits). Barrels: shot or rocketed
-    they are taken at once, splash, and chain to barrels within `RKT_RAD` after `BARREL_CHAIN_MS`.
+    for 16..47 to enemies and 6 a cell inside `RKT_RAD` to the player. A shot barrel is taken at once. Rocket and
+    barrel blasts are the same (`Blast`): splash, then barrels within `RKT_RAD` go off after `BARREL_CHAIN_MS`.
     Explosion graphic (A8 fx.asm): `FX_N` red pixels (A8 plots ink; red by request) thrown from the blast origin, velocities picked at the first draw
     (random direction on a quarter sphere, flattened by how near and how far above the eye the blast is), each at
     projected origin + projected (velocity * elapsed / 16) for `EXPLODE_MS`; the one-at-a-time gate lasts

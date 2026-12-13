@@ -33,7 +33,7 @@ import gbc_genmenu as gmenu  # noqa: E402
 import gbc_hudfont  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
-VERSION = "1.5"
+VERSION = "1.6"
 LOGO_W, LOGO_H = 76, 84
 MENU_SPLIT = 88                         # first 320 x 4 line; the logo is above it, the top skull starts at 91
 COLS, ROWS = 40, 24

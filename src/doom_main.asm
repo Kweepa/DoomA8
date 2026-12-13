@@ -132,6 +132,8 @@ main
 	jsr read_input
 	jsr apply_cheats
 	jsr update_weapon
+	lda player_hp			; shot a barrel too close: update_floor must not
+	beq .dead_tail			; undo the death camera's floor_y
 	jsr apply_move_world
 	jsr maybe_room_palette
 	jsr maybe_stream_room			; after movement, before the next draw

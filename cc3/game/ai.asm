@@ -398,8 +398,7 @@ ProjUpdate
  bne .l
  rts
 
-; RKT_TICK_MS steps (x, z, y, then the owner's contact test), life. A player rocket that would explode while
-; another explosion shows waits (RKT_F_PEND) until it is over.
+; RKT_TICK_MS steps (x, z, y, then the owner's contact test), life.
 RktTick
  ldb wPrAcc,x
  clra
@@ -423,9 +422,8 @@ RktTick
  bsr RktHit
  ldx <zAiI
  lda wPrOn,x
- beq .ret                           ; gone
- jsr RktDead
- bcc .tick
+ bne .tick
+ rts                                ; gone
 .tdone
  ldx <zAiI
  lda wRkAcc+1
@@ -436,12 +434,6 @@ RktTick
  ldx <zAiI
  lda wPrOn,x
  beq .ret
- lda wPrFl,x
- bita #RKT_F_PEND
- beq .life
- ldd wFxMs
- beq RktExplode                     ; the explosion in view is over
-.life
  lda wPrLifeH,x
  ldb wPrLifeL,x
  subb <wDtMs
@@ -454,25 +446,15 @@ RktTick
 
 ; A wall, floor, ceiling or solid: a fireball clears, a rocket explodes.
 RktImpact
-; With an explosion already showing the rocket waits (PEND); else the blast is placed at the rocket,
-; splashes, shows for EXPLODE_MS and the rocket is gone.
+; The rocket is gone and explodes as a barrel does.
 RktExplode
  ldx <zAiI
  lda wPrFl,x
  bita #RKT_F_FIREBALL
  bne RktClear
- ldd wFxMs
- beq .go
- lda wPrFl,x
- ora #RKT_F_PEND
- sta wPrFl,x
- rts
-.go
  bsr RktPlace
- jsr RktSplash
- bsr StartExplosion
- lda #SND_RXPLOD
- jsr PlaySound
+ bsr RktClear
+ jmp Blast
 RktClear
  ldx <zAiI
  clr wPrOn,x
@@ -585,10 +567,10 @@ RktCheb3
  rts
 
 ; Every live enemy of the blast room within RKT_RAD (3D Chebyshev, feet height) takes RKT_DMG_BASE +
-; rnd(32).
+; rnd(32). Then the player: 6 a cell inside RKT_RAD (A8 RKT_PL_STEP).
 RktSplash
  lda wEnN
- beq .ret
+ beq .player
  clr <wObjI
 .l
  ldu <zObjI
@@ -615,6 +597,24 @@ RktSplash
  lda <wObjI
  cmpa wEnN
  bne .l
+.player
+ lda wBlastRoom
+ cmpa <wRoom
+ bne .ret
+ lda <wCamX
+ ldb <wCamY
+ subb #EYE_HEIGHT
+ std <zS2
+ lda <wCamZ
+ sta <zS3
+ bsr RktCheb3
+ nega
+ adda #RKT_RAD
+ ble .ret
+ ldb #6
+ mul
+ tfr b,a
+ jmp PlayerDamage
 .ret
  rts
 
@@ -633,8 +633,8 @@ BarrelLive
  CLC
  rts
 
-; A live barrel of the room within RKT_HIT_R of the rocket (its TH_FOOT_SX square) and in Y: the rocket is
-; consumed with its own splash, then the barrel goes off.
+; A live barrel of the room within RKT_HIT_R of the rocket (its TH_FOOT_SX square) and in Y: the rocket
+; explodes, and the barrel follows after the chain delay.
 RktTouchBarrel
  ldb wMapHdr+H_NTHINGS
  beq .ret
@@ -665,12 +665,7 @@ RktTouchBarrel
  adda #TH_FOOT_SY
  cmpa wPrY,u
  bls .n
- pshs b
- bsr RktPlace
- jsr RktClear
- jsr RktSplash
- puls a
- bra BarrelExplode
+ jmp RktExplode
 .n
  incb
  cmpb <zS0
@@ -715,6 +710,8 @@ BarrelExplode
  clr wBlastFr
  clr wBlastFr+1
  clr wBlastFr+2
+; At wBlast in wBlastRoom. Rockets and barrels.
+Blast
  bsr RktSplash
  bsr BarrelQueue
  jsr StartExplosion
@@ -825,9 +822,6 @@ RktDead
  ldx <zAiI
  lda wPrOn,x
  beq .stop
- lda wPrFl,x
- bita #RKT_F_PEND
- bne .stop
  CLC
  rts
 .stop

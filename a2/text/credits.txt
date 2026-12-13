@@ -28,4 +28,4 @@ contributors.
 
 Thanks y'all!
 
-Dooma2e v1.5, built 12 Dec 2026
+Dooma2e v1.6, built 13 Dec 2026

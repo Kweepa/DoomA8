@@ -75,8 +75,8 @@ After building, every scenario is checked against the A8 and BBC heaps (map + it
 ## Notes
 
 - A player rocket flies at feet + 2 and a barrel's hit box is y..y+2, so a rocket cannot hit a barrel
-  standing on the player's floor. Rocket splash does not set barrels off either; only exploding barrels
-  chain. Use hitscan weapons for barrel shots (same on A8, BBC, GBC).
+  standing on the player's floor. A blast within 8 cells does set it off, `BARREL_CHAIN_MS` later, whether
+  from a rocket or a barrel. Blasts hurt the player too (6 a cell inside 8). Same on every version.
 - Exit switches and end triggers do nothing in video builds, so a shot can end on hitting the switch.
 - `video/trailer.json` is the 15-shot trailer (tuned headless on GBC; `video-gbc.bat --scenarios video\trailer.json`).
 - Takes repeat closely but not frame-exactly: the RNG is reseeded per scenario, but frame time varies.

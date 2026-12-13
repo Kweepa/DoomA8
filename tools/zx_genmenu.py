@@ -39,7 +39,7 @@ from zx_gamedata import ZX_RGB  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 ZXTEXT = os.path.join(ROOT, "zx", "game", "text")
-VERSION = "1.5"
+VERSION = "1.6"
 LOGO_W, LOGO_H = 144, 80                # 18 columns x rows 0-9
 NUM_FMT = "%d. "                         # menu item prefix
 # The CPC's menu tree without Quit (Steve): the main menu is 1-5, all on digit keys.

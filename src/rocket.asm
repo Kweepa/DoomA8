@@ -1,5 +1,7 @@
 ; Player rockets fly straight and explode on impact. Faction owner (contact
-; skips allies; splash does not). One explosion at a time via fx_on.
+; skips allies; splash does not). A rocket and a barrel explode alike (blast):
+; splash on enemies and the player, the graphic restarts, barrels in range
+; follow after BARREL_CHAIN_MS.
 ; Fireballs are imp and baron shots: clear on impact, no splash.
 !zone rocket
 
@@ -180,9 +182,6 @@ rkt_tick
 	ldx obj_i
 	lda gr_on,x
 	beq .gt_rts
-	lda gr_flags,x
-	and #RKT_F_PEND
-	bne .gt_tdone
 	jmp .gt_tick
 .gt_tdone
 	ldx obj_i
@@ -194,15 +193,6 @@ rkt_tick
 	ldx obj_i
 	lda gr_on,x
 	beq .gt_rts
-	lda gr_flags,x
-	and #RKT_F_PEND
-	beq .gt_life
-	lda fx_on
-	bne .gt_life
-	jsr rkt_explode
-	jmp .gt_rts
-.gt_life
-	ldx obj_i
 	sec
 	lda gr_life_l,x
 	sbc dt_ms
@@ -232,14 +222,11 @@ rkt_asr5
 !if (gr_vxh != gr_vxl + 4) | (gr_vyl != gr_vxl + 8) | (gr_vyh != gr_vyl + 4) | (gr_vzl != gr_vxl + 16) | (gr_vzh != gr_vzl + 4) {
 	!error "gr_v* layout"
 }
-; C=1 stop this step: slot already dead, or splash is waiting on fx_on.
+; C=1 stop this step: the slot is dead.
 rkt_step_dead
 	ldx obj_i
 	lda gr_on,x
 	beq .rsd_stop
-	lda gr_flags,x
-	and #RKT_F_PEND
-	bne .rsd_stop
 	clc
 	rts
 .rsd_stop
@@ -247,14 +234,7 @@ rkt_step_dead
 	rts
 
 ; Wall, floor, ceiling, or solid. Fireball clears. Player rocket splashes.
-rkt_impact
-	ldx obj_i
-	lda gr_flags,x
-	and #RKT_F_FIREBALL
-	beq +
-	jmp rkt_clear
-+
-	jmp rkt_explode
+rkt_impact = rkt_explode
 
 rkt_move_x
 	ldx obj_i
@@ -570,22 +550,9 @@ rkt_explode
 	beq +
 	jmp rkt_clear
 +
-	lda fx_on
-	beq .gex_go
-	lda gr_flags,x
-	ora #RKT_F_PEND
-	sta gr_flags,x
-	rts
-.gex_go
 	jsr rkt_place
-	jsr rkt_splash
-	jsr start_explosion
-	lda #SOUND_RXPLOD
-	jsr play_sound
-	ldx obj_i
-	lda #0
-	sta gr_on,x
-	rts
+	jsr rkt_clear
+	jmp blast
 
 rkt_place
 	lda room_idx
@@ -638,7 +605,7 @@ rkt_splash
 	ldx #0
 .gsp_lp
 	cpx	map_nenemies
-	bcs .gsp_rts
+	bcs .gsp_pl
 	stx enemy_idx
 	lda en_state,x
 	cmp #EN_DYING
@@ -665,12 +632,39 @@ rkt_splash
 	ldx enemy_idx
 	inx
 	bne .gsp_lp
+; The player: RKT_PL_STEP a cell inside RKT_RAD (Doom's linear falloff), through
+; skill, armour and god mode like any other hit.
+.gsp_pl
+	lda room_idx
+	cmp blast_room
+	bne .gsp_rts
+	lda cam_xh
+	sta pv0
+	lda cam_yh
+	sec
+	sbc #EYE_HEIGHT
+	sta pv1
+	lda cam_zh
+	sta pv2
+	jsr rkt_cheby
+	eor #$ff
+	sec
+	adc #RKT_RAD			; RKT_RAD - d; C=0 past it
+	bcc .gsp_rts
+	beq .gsp_rts
+	asl
+	sta nlo
+	asl
+	adc nlo				; x RKT_PL_STEP
+	jmp take_damage
 .gsp_rts
 	rts
+!if RKT_PL_STEP != 6 {
+	!error "rkt_splash multiplies by 6"
+}
 
-; Player rocket only (caller is rkt_hit_enemies). Overlap consumes the
-; rocket with its own splash, then detonates the barrel. Not rkt_explode:
-; that pends on fx_on and would wait out the chain.
+; Player rocket only (caller is rkt_hit_enemies). Overlap explodes the rocket;
+; its blast has the barrel in range, so the barrel follows after the chain delay.
 rkt_touch_barrel
 	ldx #0
 .gtb
@@ -710,19 +704,7 @@ rkt_touch_barrel
 	pla
 	tax
 	bcc .gtb_n
-	lda obj_i
-	pha
-	txa
-	pha
-	jsr rkt_place
-	jsr rkt_clear
-	jsr rkt_splash
-	pla
-	tax
-	jsr barrel_explode
-	pla
-	sta obj_i
-	rts
+	jmp rkt_explode
 .gtb_n
 	inx
 	jmp .gtb
@@ -741,6 +723,8 @@ barrel_explode
 	sta th_taken,x
 	jsr barrel_clr_bit
 	jsr barrel_place
+; Blast at fx_o* / ent_w* in blast_room. Keeps obj_i.
+blast
 	jsr rkt_splash
 	jsr barrel_queue
 	jsr start_explosion

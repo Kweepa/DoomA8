@@ -533,7 +533,7 @@ wEnAtk::      ds 24                  ; A8 atk_kind: 0 claw / bite / shot, 1 fire
 ; A8 rocket slots (gr_*, RKT_MAX): enemy fireballs. Position / velocity 8.8 world units; the move
 ; per RKT_TICK_MS tick is velocity >> 5.
 wPrOn::       ds 4
-wPrFl::       ds 4                   ; RKT_F_FIREBALL | RKT_F_BARON | RKT_F_PEND
+wPrFl::       ds 4                   ; RKT_F_FIREBALL | RKT_F_BARON
 wPrOwn::      ds 4                   ; RKT_OWN_PL / RKT_OWN_EN
 wPrXL::       ds 4
 wPrX::        ds 4

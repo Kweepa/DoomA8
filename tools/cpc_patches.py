@@ -357,7 +357,152 @@ MusSilence:
     return t
 
 
+# gbc/ai.asm after the pin: a rocket explodes as a barrel does (chains barrels after BARREL_CHAIN_MS, never
+# waits for the explosion in view) and blasts hurt the player.
+BLAST = [
+    ("""    ret z                           ; gone
+    call RktDead
+    jr c, .tdone                    ; pending
+    jr .tick
+""", """    ret z                           ; gone
+    jr .tick
+"""),
+    ("""    PRPTR wPrFl
+    ld a, [hl]
+    and RKT_F_PEND
+    jr z, .life
+    ld a, [wFxMs]
+    ld b, a
+    ld a, [wFxMs + 1]
+    or b
+    jr nz, .life
+    jp RktExplode                   ; the explosion in view is over
+.life:
+""", """"""),
+    ("""; A8 rkt_explode: a fireball clears; with an explosion already showing the rocket waits (PEND);
+; else the blast is placed at the rocket, splashes, shows for EXPLODE_MS and the rocket is gone.
+RktExplode:
+    PRPTR wPrFl
+    ld a, [hl]
+    and RKT_F_FIREBALL
+    jp nz, RktClear
+    ld a, [wFxMs]
+    ld b, a
+    ld a, [wFxMs + 1]
+    or b
+    jr z, .go
+    PRPTR wPrFl
+    ld a, [hl]
+    or RKT_F_PEND
+    ld [hl], a
+    ret
+.go:
+    call RktPlace
+    call RktSplash
+    call StartExplosion
+    ld a, SND_RXPLOD                ; A8 gex_go
+    call PlaySound
+    jp RktClear
+
+""", """; A8 rkt_explode: a fireball clears; a rocket is gone and explodes as a barrel does.
+RktExplode:
+    PRPTR wPrFl
+    ld a, [hl]
+    and RKT_F_FIREBALL
+    jp nz, RktClear
+    call RktPlace
+    call RktClear
+    jp Blast
+
+"""),
+    ("""; RKT_DMG_BASE + rnd(32).
+RktSplash:
+    ld a, [wEnN]
+    and a
+    ret z
+""", """; RKT_DMG_BASE + rnd(32). Then the player: 6 a cell inside RKT_RAD (A8 RKT_PL_STEP).
+RktSplash:
+    ld a, [wEnN]
+    and a
+    jr z, .player
+"""),
+    ("""    call AiDamageEnemyBlast
+.n:
+    ld hl, wObjI
+    inc [hl]
+    ld a, [wEnN]
+    cp [hl]
+    jr nz, .l
+    ret
+""", """    call AiDamageEnemyBlast
+.n:
+    ld hl, wObjI
+    inc [hl]
+    ld a, [wEnN]
+    cp [hl]
+    jr nz, .l
+.player:
+    ld a, [wBlastRoom]
+    ld b, a
+    ld a, [wRoom]
+    cp b
+    ret nz
+    ld a, [wCamX + 1]
+    ld b, a
+    ld a, [wCamY + 1]
+    sub EYE_HEIGHT
+    ld c, a
+    ld a, [wCamZ + 1]
+    ld d, a
+    call RktCheb3
+    ld b, a
+    ld a, RKT_RAD
+    sub b
+    ret c
+    ret z
+    add a
+    ld b, a
+    add a
+    add b                           ; x 6
+    jp PlayerDamage
+"""),
+    ("""    pop bc
+    push bc
+    call RktPlace
+    call RktClear
+    call RktSplash
+    pop bc
+    ld a, c
+    jp BarrelExplode
+""", """    pop bc
+    jp RktExplode
+"""),
+    ("""    call BarrelPlace
+    call RktSplash
+""", """    call BarrelPlace
+; A8 blast: at wBlast in wBlastRoom. Rockets and barrels.
+Blast:
+    call RktSplash
+"""),
+    ("""    jr z, .stop
+    PRPTR wPrFl
+    ld a, [hl]
+    and RKT_F_PEND
+    jr nz, .stop
+    and a
+    ret
+.stop:
+""", """    jr z, .stop
+    and a
+    ret
+.stop:
+"""),
+]
+
+
 def ai(t, n):
+    for old, new in BLAST:
+        t = sub(t, n, old, new)
     # melee damage: the saw bite flag overwrote the roll before it was saved (fixed in gbc/ after the pin)
     t = sub(t, n, "    ld a, 1\n    ldh [hSawBite], a\n    push af\n", "    push af\n    ld a, 1\n    ldh [hSawBite], a\n")
     # The two per-frame enemy loops: find the next enemy of the player's room with CPIR instead of

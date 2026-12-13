@@ -101,7 +101,7 @@ nothing more is read until every key is released.
   `inter.asm`, `ovgfx.inc`: the CPC's logic, Spectrum drawing). Art from `tools/zx_genmenu.py`:
   - logo: the steel-blue tops remapped onto a blue -> cyan -> white ramp (as `cpc_genmenu`'s COOL
     ramp), then each cell's best ink / paper pair of black, blue, red, cyan, yellow, white, ordered dither; text pages `zx/game/text/` (32 columns);
-    credits stamp `DoomZX v1.5 built <date>`
+    credits stamp `DoomZX v1.6 built <date>`
   - intermission map: `ui/intermission/zx_map.png` (256 x 160 at y 32, under the two-line caption to the bottom of the screen; from the editor's ZX preview; another size is scaled to it with a warning), black
     paper, no bright colours (bright and normal side by side look patchy on line art); level nodes are
     the CPC's (`cpc_map_nodes.txt`) x 0.8 until a `zx_map_nodes.txt` exists. Splats are ORed in with red

@@ -662,8 +662,7 @@ ProjUpdate::
     jr nz, .l
     ret
 
-; A8 rkt_tick: RKT_TICK_MS steps (x, z, y, then the owner's contact test), life. A player rocket that
-; would explode while another explosion shows waits (RKT_F_PEND) until it is over.
+; A8 rkt_tick: RKT_TICK_MS steps (x, z, y, then the owner's contact test), life.
 RktTick:
     PRPTR wPrAcc
     ld a, [wDtMs]
@@ -700,8 +699,6 @@ RktTick:
     ld a, [hl]
     and a
     ret z                           ; gone
-    call RktDead
-    jr c, .tdone                    ; pending
     jr .tick
 .tdone:
     ld a, [wRkAcc]
@@ -717,17 +714,6 @@ RktTick:
     ld a, [hl]
     and a
     ret z
-    PRPTR wPrFl
-    ld a, [hl]
-    and RKT_F_PEND
-    jr z, .life
-    ld a, [wFxMs]
-    ld b, a
-    ld a, [wFxMs + 1]
-    or b
-    jr nz, .life
-    jp RktExplode                   ; the explosion in view is over
-.life:
     PRPTR wPrLifeL
     ld a, [wDtMs]
     ld b, a
@@ -818,30 +804,15 @@ RktHitEnemies:
     jp nz, .l
     ret
 
-; A8 rkt_explode: a fireball clears; with an explosion already showing the rocket waits (PEND);
-; else the blast is placed at the rocket, splashes, shows for EXPLODE_MS and the rocket is gone.
+; A8 rkt_explode: a fireball clears; a rocket is gone and explodes as a barrel does.
 RktExplode:
     PRPTR wPrFl
     ld a, [hl]
     and RKT_F_FIREBALL
     jp nz, RktClear
-    ld a, [wFxMs]
-    ld b, a
-    ld a, [wFxMs + 1]
-    or b
-    jr z, .go
-    PRPTR wPrFl
-    ld a, [hl]
-    or RKT_F_PEND
-    ld [hl], a
-    ret
-.go:
     call RktPlace
-    call RktSplash
-    call StartExplosion
-    ld a, SND_RXPLOD                ; A8 gex_go
-    call PlaySound
-    jp RktClear
+    call RktClear
+    jp Blast
 
 ; A8 rkt_place: blast origin = the rocket (cells), in the player's room.
 RktPlace:
@@ -911,11 +882,11 @@ RktCheb3:
     ret
 
 ; A8 rkt_splash: every live enemy of the blast room within RKT_RAD (3D Chebyshev, feet height) takes
-; RKT_DMG_BASE + rnd(32).
+; RKT_DMG_BASE + rnd(32). Then the player: 6 a cell inside RKT_RAD (A8 RKT_PL_STEP).
 RktSplash:
     ld a, [wEnN]
     and a
-    ret z
+    jr z, .player
     xor a
     ld [wObjI], a
 .l:
@@ -946,14 +917,37 @@ RktSplash:
     ld a, [wEnN]
     cp [hl]
     jr nz, .l
-    ret
+.player:
+    ld a, [wBlastRoom]
+    ld b, a
+    ld a, [wRoom]
+    cp b
+    ret nz
+    ld a, [wCamX + 1]
+    ld b, a
+    ld a, [wCamY + 1]
+    sub EYE_HEIGHT
+    ld c, a
+    ld a, [wCamZ + 1]
+    ld d, a
+    call RktCheb3
+    ld b, a
+    ld a, RKT_RAD
+    sub b
+    ret c
+    ret z
+    add a
+    ld b, a
+    add a
+    add b                           ; x 6
+    jp PlayerDamage
 
 ; Thing wTgt field helpers: C = thing index -> A = field.
 ThField:
     jp MapGet
 
 ; A8 rkt_touch_barrel: a live barrel of the room within RKT_HIT_R of the rocket (its TH_FOOT_SX square,
-; near_box_xz) and in Y: the rocket is consumed with its own splash, then the barrel goes off.
+; near_box_xz) and in Y: the rocket explodes, and the barrel follows after the chain delay.
 RktTouchBarrel:
     ld a, [wMapHdr + H_NTHINGS]
     and a
@@ -1011,13 +1005,7 @@ RktTouchBarrel:
     cp [hl]
     jp nc, .n
     pop bc
-    push bc
-    call RktPlace
-    call RktClear
-    call RktSplash
-    pop bc
-    ld a, c
-    jp BarrelExplode
+    jp RktExplode
 .n:
     pop bc
     inc c
@@ -1069,6 +1057,8 @@ BarrelExplode:
     call BarrelClrBit
     ld a, c
     call BarrelPlace
+; A8 blast: at wBlast in wBlastRoom. Rockets and barrels.
+Blast:
     call RktSplash
     call BarrelQueue
     call StartExplosion
@@ -1288,10 +1278,6 @@ RktDead:
     ld a, [hl]
     and a
     jr z, .stop
-    PRPTR wPrFl
-    ld a, [hl]
-    and RKT_F_PEND
-    jr nz, .stop
     and a
     ret
 .stop:

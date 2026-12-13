@@ -26,7 +26,7 @@ They run a room-scoped state machine (idle / patrol / alert / approach / attack 
 
 Yaw is rolled(!) into the world rotation to avoid a double rotate. Perspective and rotation use 8-bit **log / antilog LUTs** (`alog(log|x| + log|cos θ|)`).
 
-**Fist** is two sprites (left fist, right hand). **Chainsaw** is one vibrating sprite. **Shotgun** is a hitscan with range falloff, blood on a hit and a wall splat on a miss. **Chaingun** is a faster centered hitscan that uses the pistol muzzle and swaps two body frames. **Rocket launcher** throws a straight rocket that explodes on impact, with splash damage. The blast is a half-dome of charset pixels: six unique directions, the other three quadrants filled with 90° Y rotates.
+**Fist** is two sprites (left fist, right hand). **Chainsaw** is one vibrating sprite. **Shotgun** is a hitscan with range falloff, blood on a hit and a wall splat on a miss. **Chaingun** is a faster centered hitscan that uses the pistol muzzle and swaps two body frames. **Rocket launcher** throws a straight rocket that explodes on impact. Rocket and barrel blasts hurt enemies and you, and set off other barrels nearby a moment later. The blast is a half-dome of charset pixels: six unique directions, the other three quadrants filled with 90° Y rotates.
 
 The player weapon is stamped into the bitmap (body, muzzle, enemy muzzle, impact splat). Bob and recoil move that stamp.
 
