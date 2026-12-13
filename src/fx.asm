@@ -207,8 +207,8 @@ draw_explosion
 	bcc .de_n
 	sta x0
 
-!if PLATFORM = PLAT_A8 {
-	lsr x0
+!if PLATFORM != PLAT_C64 {
+	lsr x0			; the others plot double-width pixels
 }
 
 	ldx enemy_idx
