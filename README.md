@@ -1,10 +1,10 @@
-# Doom on the Atari 8-bit / Game Boy Color / BBC Master
+# Doom on the Atari 8-bit, C64, BBC Master, Apple IIe, Game Boy Color, CPC, ZX Spectrum and CoCo 3
 
 A line-drawn *Doom* demake for various 8-bit machines: portal rooms, stick-figure enemies, sprite weapons.
 
 ## Display
 
-The 3D view is a bitmap window alongside a text HUD. On the Atari XE, the world is still projected at 192×128 and rendered at 96x128; it's double buffered by updating display lists. On the Game Boy Color, the screen is 128x112, double buffered. On the BBC Master 128, the view is a 128x192 MODE 5 window above a four-row MODE 4 HUD (raster split), double buffered in shadow RAM. Lines are unrolled Bresenham bodies.
+The 3D view is a bitmap window alongside a text HUD. On the Atari XE, the world is still projected at 192×128 and rendered at 96x128; it's double buffered by updating display lists. On the Game Boy Color, the screen is 128x112, double buffered. On the BBC Master 128, the view is a 128x192 MODE 5 window above a four-row MODE 4 HUD (raster split), double buffered in shadow RAM. Lines are unrolled Bresenham bodies. The other ports' screens are described in their READMEs.
 
 ## World
 
@@ -55,9 +55,9 @@ run-gbc.bat        :: boot doomgbc.gbc in BGB
 run-editor.bat     :: same local editor (maps, skeletons, items, par times)
 ```
 
-`build-gbc.bat <variant>` (`test`, `bench`, `live`, `map`, `move`, `world`, `ent`, `smoke`, `pick`, `comb`, `los`, `inter`, `pose`) builds a test ROM into `gbc\build` for the checkers in `tools\gbc_*.py`. `GBC_DEFS=-D DEBUG=1` adds the Start-button cheat. `GBC_DEFS=-D FRAME_MS=1` shows the frame-time readout on the HUD (off by default). From a cmd prompt: `set GBC_DEFS=-D FRAME_MS=1`, `build-gbc.bat`, then `set GBC_DEFS=` so it doesn't stay set for later builds. See `gbc\README.md` for the full notes.
+`build-gbc.bat <variant>` (`test`, `bench`, `live`, `map`, `move`, `world`, `ent`, `smoke`, `pick`, `comb`, `los`, `inter`, `pose`) builds a test ROM into `gbc\build` for the checkers in `tools\gbc_*.py`. `GBC_DEFS=-D DEBUG=1` adds the Start+Select cheat. `GBC_DEFS=-D FRAME_MS=1` shows the frame-time readout on the HUD (off by default). From a cmd prompt: `set GBC_DEFS=-D FRAME_MS=1`, `build-gbc.bat`, then `set GBC_DEFS=` so it doesn't stay set for later builds. See `gbc\README.md` for the full notes.
 
-Controls: D-pad to move and turn. B + left/right strafes. A fires, Select cycles weapons. Menu: A / Start select, B goes back.
+Controls: D-pad to move and turn. B + left/right strafes. A fires, Select cycles weapons. Start + A quicksaves, Start + B quickloads. Menu: A / Start select, B goes back.
 
 ## Build (BBC Master 128)
 
@@ -72,3 +72,32 @@ run-bbc.bat            :: boot doombbc.ssd in BeebEm as a Master 128
 `BBC_DEFS` passes extra ACME defines, like `GBC_DEFS` (e.g. `set BBC_DEFS=-DBBC_TEST_EPISODE=1` makes E end the episode). Sound and menu music are SN76489. Quicksaves go to the DFS file `QSLOT` on the disc; `run-bbc.bat` clears BeebEm's write protect so they work. See `src\bbc\README.md` for the memory map, disc layout, and port notes.
 
 Controls: Up/Down move, Left/Right turn, Z/X strafe, Space or Return fires, 1-5 change weapon. Shift-S / Shift-L quicksave and quickload. Menu: cursor keys, Return/Space select, Escape goes back.
+
+## Build (Commodore 64)
+
+6502 (ACME), from the shared sources with its own video, IRQ and loader code in `src\c64`. Set `ACME` and `VICE` in `setup-env.bat`.
+
+```bat
+build-c64.bat          :: doomc64-krill.d64 (Krill fastloader) and doomc64.d64 (KERNAL loader, quicksave)
+run-c64.bat            :: boot doomc64-krill.d64 in VICE
+run-c64.bat kernal     :: boot doomc64.d64
+make-cart.bat          :: pack doomc64.d64 into an EasyFlash doomc64.crt
+```
+
+Controls: W/S move, A/D strafe, J/L turn, Space fires, 1-5 change weapon, F5 / F7 quicksave and quickload (`doomc64.d64` only). Joystick in port 2 (button 2 strafes). A 1351 mouse in port 1 can be enabled in Options.
+
+`make-cart.bat` needs Disk2Easyflash v1.1, which is not in this repository: download `v1.1/disk2easyflash_v1.1.py` from [milasoft64/Disk2Easyflash-v1](https://github.com/milasoft64/Disk2Easyflash-v1) and save it as `3rdparty/disk2easyflash.py` (gitignored). Run `build-c64.bat` first. The cart is built from the KERNAL disk; the Krill loader is 1541-only.
+
+## Other ports
+
+| Port | Build | Run (emulator, `setup-env.bat` variable) | Controls | Notes |
+|---|---|---|---|---|
+| Apple IIe (128K) | `build-a2.bat` -> `doomapple.dsk` | `run-a2.bat` (AppleWin, `APPLEWIN`) | joystick to move and fire, keys 1-5 | `src\a2\README.md` |
+| Amstrad CPC 6128 | `build-cpc.bat` -> `doomcpc.dsk` | `run-cpc.bat` (WinAPE, `WINAPE`) | keys or joystick | `cpc\README.md` |
+| ZX Spectrum +3 | `build-zx.bat` -> `doomzx.dsk` | `run-zx.bat` (Fuse, `FUSE`) | keys, Kempston or Sinclair joystick | `zx\README.md` |
+| TRS-80 CoCo 3 | `build-cc3.bat` -> `doomcc3.dsk` | `run-cc3.bat` (XRoar, `XROAR`) | keys or joystick | `cc3\README.md` |
+
+## Cheats
+
+Typed during play on the Atari, C64, BBC Master, Apple IIe, CPC and ZX Spectrum (disk builds): `iddqd` god mode, `idkfa` keys, all weapons, full ammo and armour, `idmap11` to `idmap18` warp to a level. The Game Boy Color has a Start + Select cheat in `DEBUG` builds; the CoCo 3 has none.
+

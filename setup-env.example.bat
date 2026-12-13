@@ -13,3 +13,6 @@ REM Amstrad CPC build (run-cpc.bat): WinAPE exe.
 set WINAPE=C:\app\WinApe\WinApe.exe
 REM Apple IIe tests (run-a2-colour.bat): AppleWin exe.
 set APPLEWIN=C:\app\AppleWin\AppleWin.exe
+REM CoCo 3 build (build-cc3.bat, run-cc3.bat): lwtools folder and XRoar exe (its folder: coco3.rom, disk11.rom).
+set LWTOOLS=C:\dev\tools\lwtools
+set XROAR=C:\app\xroar\xroar.exe
