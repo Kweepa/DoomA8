@@ -244,6 +244,8 @@ AngleTo
 PlayerDamage
  ldb wHP
  beq .ret                           ; already dead
+ tst wGod                           ; cheats.asm
+ bne .ret
  sta wDmg
  lda wDifficulty
  deca

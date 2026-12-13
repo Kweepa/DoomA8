@@ -15,6 +15,7 @@ QS_TRIES equ 3
  SECTION "qsave", res
 ; Once a game frame. Looks at Shift, S and L itself: one action per press.
 QuickPoll
+ jsr CheatRun
  clrb                               ; B = 1 save, 2 load
  orcc #$50                          ; (KeyScan uses the same port)
  lda #$7F

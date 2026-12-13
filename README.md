@@ -99,5 +99,5 @@ Controls: W/S move, A/D strafe, J/L turn, Space fires, 1-5 change weapon, F5 / F
 
 ## Cheats
 
-Typed during play on the Atari, C64, BBC Master, Apple IIe, CPC and ZX Spectrum (disk builds): `iddqd` god mode, `idkfa` keys, all weapons, full ammo and armour, `idmap11` to `idmap18` warp to a level. The Game Boy Color has a Start + Select cheat in `DEBUG` builds; the CoCo 3 has none.
+Typed during play on the Atari, C64, BBC Master, Apple IIe, CPC, ZX Spectrum and CoCo 3 (disk builds): `iddqd` god mode, `idkfa` keys, all weapons, full ammo and armour, `idmap11` to `idmap18` warp to a level. The Game Boy Color has a Start + Select cheat in `DEBUG` builds.
 

@@ -3,15 +3,11 @@
 
   levels   every level change E1M1 -> E1M8 through the intermission (stats, map, entering), each level
            loaded from disk and drawn; shots in zx/build/disk/
-  doors    every door of every level, against the Python world spec (gbc_world, the GBC's own): start
-           just inside the room, aimed through the door as gbc_world.world_tests does (locked doors also
-           with all keys), the level reloaded each time, hold forward; the spec steps by the game's
-           frame times (wMoveDt) and the room the player ends in must be the spec's (positions differ a
-           little: the first frame's held ticks are not the spec's)
+  doors    every door of every level against the Python world spec, frame by frame (tools/door_check.py)
   save     quicksave / quickload (Caps Shift + S / L) on levels 1, 3 and 8: the state the slot holds, from
            another level, while dead, after a reboot, with no save and with the disk write-protected
 
-Usage: zx_gamecheck.py levels|doors|save [frames]      (needs tools/zx_dsk.py run first)
+Usage: zx_gamecheck.py levels|doors [levels, e.g. 1-3]|save    (needs tools/zx_dsk.py run first)
 """
 import os
 import sys
@@ -80,67 +76,50 @@ def levels():
     print("levels:", "ok" if ok else "FAILED", "; lost interrupts", m.lost)
 
 
-def doors(frames=20):
-    import gbc_world as gw
-    gm = gw.gmap.gm
-    m = zx_run.Machine.disk()
-    m.start_game()
-    m.frames(2)
-    li = 0
-    total = bad = 0
-    for key in gm.LEVEL_NAMES:
-        lvdata = gm.load_level(key)
-        if not any(o.get("kind") == "spawn" for o in (lvdata.get("objects") or [])):
-            continue
-        L = gw.Level(gm.cook_one(lvdata, key))
-        m.run_to("Demo")
-        if li:
-            load_level(m, li)
-        for r in range(L.nrooms):
-            lo = L.f("room_door_o", r)
-            for d in range(lo, lo + L.f("room_ndoor", r)):
-                dx, dy, dz = L.f("door_x", d), L.f("door_y", d), L.f("door_z", d)
-                dsx, dsz, face = L.f("door_sx", d), L.f("door_sz", d), L.f("door_face", d)
-                px, pz = [(dx + dsx // 2, dz + dsz + 1), (dx + dsx // 2, dz - 2),
-                          (dx + dsx + 1, dz + dsz // 2), (dx - 2, dz + dsz // 2)][face & 3]
-                yaw = (gw.THRU_YAW[face & 3] + (d * 7) % 24 - 12) & 255
-                for keys in ((0, 7) if L.f("door_key", d) else (0,)):
-                    cx, cz, cy = (px & 255) * 256 + 100, (pz & 255) * 256 + 100, ((dy + gw.EYE) & 255) << 8
-                    P = gw.Player(L, r, cx, cz, cy, yaw, dy)
-                    P.keys = keys
-                    m.run_to("Demo")
-                    load_level(m, li)           # fresh doors, triggers and enemies (the bank is held: no read)
-                    for name, v in (("wCamX", cx), ("wCamZ", cz), ("wCamY", cy)):
-                        poke16(m, name, v)
-                    for name, v in (("wYaw", yaw), ("wFloorY", dy), ("wFloorYL", 0), ("wFloorSlope", 0),
-                                    ("wFalling", 0), ("wFallVL", 0), ("wFallVH", 0), ("wFallAcc", 0),
-                                    ("wOnElev", 255), ("wTurnFrac", 0), ("wHaveKeys", keys), ("wHP", 100)):
-                        m.poke(name, v)
-                    call(m, "EnterRoom", r)
-                    call(m, "InputReset")
-                    try:
-                        m.keys("up")
-                        for _ in range(frames):    # the spec steps by the game's own frame times
-                            m.run_to("ApplyMove", 200_000_000)
-                            gw.step(P, 4, m.peek("wMoveDt"))
-                            m.frames(1)
-                        got = m.peek("wRoom")
-                        pos = (m.peek("wCamX") | m.peek("wCamX", off=1) << 8, m.peek("wCamZ") | m.peek("wCamZ", off=1) << 8)
-                    except RuntimeError:
-                        got, pos = "stalled", None
-                        m = zx_run.Machine.disk()   # (an exit: start over on this level)
-                        m.start_game()
-                        m.run_to("Demo")
-                        if li:
-                            load_level(m, li)
-                    m.keys("-")
-                    total += 1
-                    if got != P.room:
-                        bad += 1
-                        print("E1M%d door %d keys %d: room %s at %s, spec %d at %04X,%04X (from %d)"
-                              % (li + 1, d, keys, got, pos and "%04X,%04X" % pos, P.room, P.cam_x, P.cam_z, r))
-        li += 1
-    print("doors: %d cases, %d differ from the spec" % (total, bad))
+class DoorPort:
+    """The model as tools/door_check.py wants it."""
+
+    def __init__(self):
+        import gbc_genmap as gmap
+        self.fields = ["F_" + n.upper() for n, _ in gmap.parse_bind_table()]
+
+    def boot(self):
+        self.m = zx_run.Machine.disk()
+        self.m.start_game()
+        self.m.run_to("Demo")
+
+    def load(self, level):                  # (a level whose bank is held is not read again)
+        load_level(self.m, level)
+
+    def call(self, name, a=None):
+        call(self.m, name, a)
+
+    def to(self, label):
+        self.m.run_to(label, 200_000_000)
+
+    def keys(self, name):
+        self.m.keys(name or "-")
+
+    def peek(self, name, n=1, off=0):
+        return bytes(self.m.peek(name, off=off + i) for i in range(n))
+
+    def word(self, name, off=0):
+        return int.from_bytes(self.peek(name, 2, off), "little")
+
+    def poke(self, name, v):
+        self.m.poke(name, v)
+
+    def pokew(self, name, v):
+        poke16(self.m, name, v)
+
+    def column(self, name, n):
+        return self.peek("wMap", n, self.word("wFieldPtr", 2 * self.fields.index(name)) - self.m.addr("wMap"))
+
+
+def doors(levels="1-8"):
+    import door_check
+    lo, _, hi = levels.partition("-")
+    return door_check.run(DoorPort(), levels=range(int(lo), int(hi or lo) + 1))
 
 
 # (variable, bytes): what the slot holds (cpc/game/qsave.asm QsInv / QsWld); enemies' state / frame / pain
@@ -242,7 +221,7 @@ def main(argv):
     elif what == "save":
         save()
     elif what == "doors":
-        doors(*(int(a) for a in argv[1:2]))
+        sys.exit(1 if doors(*argv[1:2]) else 0)
     else:
         sys.exit(__doc__)
 

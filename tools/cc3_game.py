@@ -40,7 +40,7 @@ SEGS.update(("level%d" % n, (W1, 0x6000, (0x34, 0x35))) for n in range(1, 9))
 ORDER = list(SEGS)
 MODULES = ["const", "vars", "boot", "platform", "rmath", "rrender", "rentity", "video", "world", "collide",
            "doors", "objects", "level", "player", "combat", "wpn", "ai", "aiact", "shots", "hud", "sound", "music", "menu",
-           "inter", "qsave", "disk", "data"]
+           "inter", "qsave", "cheats", "disk", "data"]
 GENERATORS = cpc_game.GENERATORS
 
 

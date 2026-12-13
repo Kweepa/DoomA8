@@ -136,12 +136,11 @@ that; bank 3 has most of its 16K free.
 - Menu tree, skill choice, text pages, ending pages after E1M8 (`zx_run.py -m`).
 - Disk: boots, loads the menu and E1M1; every level change E1M1 -> E1M8 through the three intermission
   cards, each level read from disk and drawn (`python tools\zx_gamecheck.py levels`).
-- Doors (`python tools\zx_gamecheck.py doors`): 459 cases (every door of every level, locked doors
-  with and without keys, the level reloaded each time, the spec stepped by the game's own frame times):
-  450 end in the spec's room. Of the other 9, the CPC model ends in the same room as the ZX in 7: they
-  come from the shared logic or the test start (starts beside ledges, one exit door that ends the
-  level), as on the CPC. The other two (E1M1 door 16, E1M6 door 29) depend on what earlier cases left
-  behind: E1M1 door 16 run on its own matches the spec's position exactly on all 20 frames.
+- Doors (`python tools\zx_gamecheck.py doors`, `tools/door_check.py`, shared with the CoCo 3 port): every door
+  of every level, locked doors with and without keys, the level reloaded each time, 20 frames of walking at each:
+  459 cases, 0 differences from the Python spec in room, position, eye height, floor, falling, or any door's lock
+  and type. The spec steps by the game's frame times and runs the unlock and show triggers itself; the heights of
+  the lifts and the enemies' places are the game's.
 - Quicksave (`python tools\zx_gamecheck.py save`): save and load on E1M1, E1M3 and E1M8, from another level,
   while dead and after a reboot; empty slot; write-protected disk.
 - 0 lost interrupts while playing (the loads and the `di` around `SndInit` at a new game lose some).

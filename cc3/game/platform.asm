@@ -238,6 +238,9 @@ KeyScan
  coma
  anda wKsMask
  anda #$7F
+ sta wKsRow
+ jsr CkScan                         ; new presses, for the cheats
+ tst wKsRow
  beq .joy
  ldu #KeyTab
 .k

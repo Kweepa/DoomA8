@@ -28,6 +28,9 @@ reset vectors; `tools/cc3_xroar.py` adds them to a copy in `cc3/build/`.
 | Break | menu back |
 | right joystick, when on in Options | move and turn; button 1 fires, button 2 makes turns strafe |
 
+Cheats, typed during play, as on the CPC (`cc3/game/cheats.asm`): `iddqd` god mode on / off, `idkfa` keys, all weapons,
+full ammo and armour, `idmap11` to `idmap18` warp to a level.
+
 Options: volume (left / right, or fire for one louder; wraps), monitor (RGB or composite palettes), joystick. Quit cold-starts BASIC.
 
 ## How it is built
@@ -71,7 +74,7 @@ menu the FIRQ mixes three voices and noise at 7.87 kHz (a sample every two lines
 
 **Disk.** Track 34 is the boot track, track 17 the directory; `DOOM.BAS` is `10 DOS` and `DOOM.DAT` covers the
 game's sectors. Everything is LZ-packed. A level is read into screen B with the palette black, then unpacked to
-W1. Read errors are retried for ever. 175 of 594 sectors are free.
+W1. Read errors are retried for ever. 171 of 594 sectors are free.
 
 **Intermission map.** The picture is a screen of its own on the disk. It goes to screen B when the intermission
 starts; each card (stats too) copies it to screen A and draws its text, splats and arrow over it.
@@ -82,13 +85,12 @@ while dead; saving does not. After three failed tries it says "save failed" (wri
 a level whose door, trigger, thing or enemy counts have changed restores the inventory only. **A rebuild makes a new
 disk with an empty slot.** XRoar writes saves back to `doomcc3.dsk`.
 
-**Free space:** resident 6.6K, logic 4.5K, AI 9.9K, meshes 4.4K; the fullest level (E1M6) leaves 836 bytes.
+**Free space:** resident 5.8K, logic 4.5K, AI 9.9K, meshes 4.4K; the fullest level (E1M6) leaves 836 bytes.
 
 ## Where it differs from the CPC build
 
 - The view is 160 pixels wide, not 112; objects are culled against that wider edge.
 - Enemy muzzle flashes are yellow; the CPC's are red.
-- No typed cheats. The CPC has `iddqd`, `idkfa` and `idmap1N`.
 
 This port was written against CPC v1.01.0, and fixed these on the way. All are now fixed in the CPC build and the
 other versions too (12 December 2026):
@@ -114,9 +116,12 @@ In the model:
 - `cc3_gamecheck.py`: menu tree and text pages, hurt and radsuit border, every level change and the ending, death restart, keys and
   joystick, quicksave and quickload on every level (whole state compared, also after a reboot and while dead; write
   errors, write protection, damaged slot), all 28 effects' tones, the tune's 11,491 ticks, disk errors.
-- `cc3_gamecheck.py doors`: 459 cases, 452 end in the Python spec's room. The other seven are E1M2 door 9 and E1M3
-  door 33 (each with and without keys), E1M5 door 45, E1M6 doors 27 and 29. The ZX port sees cases like these too
-  and puts most of them down to the shared logic or the test's start position; not traced one by one here.
+- `cc3_gamecheck.py cheats`: each cheat typed on the keyboard matrix, god mode against damage, all eight warps, one
+  with the joystick on; what must not set one off (a short code, map 10, 19 or 21, typing while dead).
+- `cc3_gamecheck.py doors` (`tools/door_check.py`, shared with the ZX port): every door of every level, locked ones
+  with and without keys, 20 frames of walking at each: 459 cases, 0 differences from the Python spec in room,
+  position, eye height, floor, falling, or any door's lock and type. The spec runs the unlock and show triggers
+  itself; the heights of the lifts and the enemies' places are the game's.
 
 The stick is compared with the sound DAC and its axis lines switch the speaker, so it is read only while the DAC is at
 0 (`JoyCmp`): at any other level it ticks. XRoar's audio written to a file (`SDL_AUDIO_DRIVER=disk`), menu music, 25 s: no

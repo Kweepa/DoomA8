@@ -4,7 +4,7 @@
   menu     every menu, every text page, the options, and starting a game at each skill
   levels   every level change E1M1 -> E1M8 through the intermission, each level loaded from disk and drawn;
            finishing E1M8 -> ending pages -> menu; shots in cc3/build/check/
-  doors    every door of every level against the Python world spec (as tools/zx_gamecheck.py)
+  doors    every door of every level against the Python world spec, frame by frame (tools/door_check.py)
   border   the border is red while hurt, green in the radsuit, else black
   death    the player dies: the level restarts with a fresh player
   keys     every key and the joystick, alone and with a fire button held
@@ -12,6 +12,7 @@
   music    the player's columns against the generator's, twice round the loop; the sample rate
   quick    quicksave and quickload with the keys: the whole state on every level, after a reboot, while dead; no
            save, a write-protected disk, write errors, a save from another map
+  cheats   iddqd, idkfa and idmap11..18 typed on the keyboard; what must not set them off
   disk     read errors are retried; a level comes out of the loader byte for byte
 
 Usage: cc3_gamecheck.py [names ...]      (default all; build first with cc3_game.py)
@@ -286,64 +287,45 @@ def levels():
     return bad
 
 
-def doors(frames=20):
-    import gbc_world as gw
-    gm = gw.gmap.gm
-    m = start(boot())
-    li = total = bad = 0
+class DoorPort:
+    """The model as tools/door_check.py wants it."""
 
-    def load(lv):
-        call(m, "LoadLevel", lv)
+    def boot(self):
+        self.m = start(boot())
+
+    def load(self, level):
+        self.call("LoadLevel", level)
         for name in ("ClearScreens", "HudInit", "InputReset"):
-            call(m, name)
-    for key in gm.LEVEL_NAMES:
-        lvdata = gm.load_level(key)
-        if not any(o.get("kind") == "spawn" for o in (lvdata.get("objects") or [])):
-            continue
-        L = gw.Level(gm.cook_one(lvdata, key))
-        wrong = n = 0
-        for r in range(L.nrooms):
-            lo = L.f("room_door_o", r)
-            for d in range(lo, lo + L.f("room_ndoor", r)):
-                dx, dy, dz = L.f("door_x", d), L.f("door_y", d), L.f("door_z", d)
-                dsx, dsz, face = L.f("door_sx", d), L.f("door_sz", d), L.f("door_face", d)
-                px, pz = [(dx + dsx // 2, dz + dsz + 1), (dx + dsx // 2, dz - 2),
-                          (dx + dsx + 1, dz + dsz // 2), (dx - 2, dz + dsz // 2)][face & 3]
-                yaw = (gw.THRU_YAW[face & 3] + (d * 7) % 24 - 12) & 255
-                for keys in ((0, 7) if L.f("door_key", d) else (0,)):
-                    cx, cz, cy = (px & 255) * 256 + 100, (pz & 255) * 256 + 100, ((dy + gw.EYE) & 255) << 8
-                    P = gw.Player(L, r, cx, cz, cy, yaw, dy)
-                    P.keys = keys
-                    load(li)                    # fresh doors, triggers and enemies
-                    for name, v in (("wCamX", cx), ("wCamZ", cz), ("wCamY", cy)):
-                        m.pokew(name, v)
-                    for name, v in (("wYaw", yaw), ("wFloorY", dy), ("wFloorYL", 0), ("wFloorSlope", 0),
-                                    ("wFalling", 0), ("wFallVL", 0), ("wFallVH", 0), ("wFallAcc", 0),
-                                    ("wOnElev", 255), ("wTurnFrac", 0), ("wHaveKeys", keys), ("wHP", 100)):
-                        m.poke(name, v)
-                    call(m, "EnterRoom", r)
-                    call(m, "InputReset")
-                    try:
-                        m.press("up")
-                        for _ in range(frames):
-                            to(m, "ApplyMove")
-                            gw.step(P, 4, m.peek("wMoveDt"))
-                            to(m, "Demo")
-                        got, pos = m.peek("wRoom"), (m.peekw("wCamX"), m.peekw("wCamZ"))
-                    except RuntimeError:                # waiting in an intermission: the door was an exit
-                        got, pos = "stalled", (0, 0)
-                        m = start(boot())
-                    m.press("")
-                    n += 1
-                    if got != P.room:
-                        wrong += 1
-                        print("  E1M%d door %d keys %d: room %s at %04X,%04X, spec %d at %04X,%04X (from %d)"
-                              % (li + 1, d, keys, got, pos[0], pos[1], P.room, P.cam_x, P.cam_z, r))
-        li += 1
-        total, bad = total + n, bad + wrong
-        print("  E1M%d: %d cases, %d differ" % (li, n, wrong), flush=True)
-    print("doors: %d cases, %d differ from the spec" % (total, bad))
-    return bad
+            self.call(name)
+
+    def call(self, name, a=None):
+        call(self.m, name, a)
+
+    def to(self, label):
+        to(self.m, label)
+
+    def keys(self, name):
+        self.m.press(name)
+
+    def peek(self, name, n=1):
+        return self.m.peek(name, n)
+
+    def word(self, name):
+        return self.m.peekw(name)
+
+    def poke(self, name, v):
+        self.m.poke(name, v)
+
+    def pokew(self, name, v):
+        self.m.pokew(name, v)
+
+    def column(self, name, n):
+        return self.m.peek(self.m.peekw(self.m.sym["wFieldPtr"] + 2 * self.m.sym[name]), n)
+
+
+def doors():
+    import door_check
+    return door_check.run(DoorPort())
 
 
 def death():
@@ -639,7 +621,69 @@ def quick():
     return bad
 
 
-ALL = {"menu": menu, "border": border, "levels": levels, "death": death, "keys": keys, "sound": sound, "music": music, "disk": disk, "quick": quick,
+def cheats():
+    m = start(boot())
+    bad = 0
+
+    def check(what, ok):
+        nonlocal bad
+        if not ok:
+            bad += 1
+            print("  cheats: %s WRONG" % what)
+
+    def typed(keys, hold=3, gap=3):
+        for k in keys:
+            m.frames(hold, k)
+            m.frames(gap)
+        m.frames(20)
+        to(m, "Demo", 3 * 10 ** 8)
+
+    def said():
+        return "".join(chr(c + 32) for c in m.peek("wHudRows", 20)).strip()
+
+    def hurt():
+        to(m, "Demo")
+        m.poke("wHP", 100)
+        m.poke("wArmor", 0)
+        call(m, "PlayerDamage", 10)
+        return m.peek("wHP") < 100
+    typed("iddqd")
+    check("god on", m.peek("wGod") == 1 and said() == "godmode on" and not hurt())
+    typed("iddqd", hold=2, gap=2)
+    check("god off", m.peek("wGod") == 0 and said() == "godmode off" and hurt())
+    typed(("i", "w", "d", "s", "d", "o", "q", "space", "d"))       # other keys in between
+    check("keys in between", m.peek("wGod") == 1)
+    typed("iddqd")
+    for k in ("iddq", "iddd", "ddqd", "idqd"):
+        m.poke("wCkPhase", 0)
+        typed(k)
+        check("%s alone" % k, m.peek("wGod") == 0)
+    m.poke("wAmmoBul", 1)
+    typed("idkfa")
+    got = [m.peek(n) for n in ("wHaveWpn", "wAmmoBul", "wAmmoShl", "wAmmoRkt", "wArmor", "wArmorKind", "wHaveKeys")]
+    check("kfa %s %r" % (got, said()), got == [0x3F, 200, 100, 100, 200, 1, 7] and said() == "keys, full ammo")
+    for n in (3, 8, 1, 2, 4, 5, 6, 7):
+        typed("idmap1%d" % n)
+        check("map %d: level %d, %r" % (n, m.peek("wLevel"), said()), m.peek("wLevel") == n - 1
+              and said() == "change map" and m.peek("wAmmoRkt") == 100 and m.peek("wHaveKeys") == 7)
+        bad += surround(m)
+    shot(m, "cheat_map7")
+    for k in ("idmap21", "idmap19", "idmap10"):
+        typed(k)
+        check(k, m.peek("wLevel") == 6)
+    m.poke("wJoyOn", 1)
+    m.joy = [32, 32]
+    typed("idmap12")
+    check("joystick on", m.peek("wLevel") == 1)
+    m.poke("wJoyOn", 0)
+    m.poke("wHP", 0)
+    typed("iddqd")
+    check("dead", m.peek("wGod") == 0)
+    print("cheats: %s" % ("ok" if not bad else "%d WRONG" % bad))
+    return bad
+
+
+ALL = {"menu": menu, "cheats": cheats, "border": border, "levels": levels, "death": death, "keys": keys, "sound": sound, "music": music, "disk": disk, "quick": quick,
        "doors": doors}
 
 if __name__ == "__main__":
