@@ -298,6 +298,7 @@ def steps(exe: str) -> list[Step]:
             lambda: [
                 TOOLS / "genuifont.py",
                 ROOT / "editor" / "font.json",
+                *(ROOT / "ui" / f"bbc_face_{n}.png" for n in ("left", "centre", "right")),
             ],
             lambda: [SRC / "uifont_data.asm", SRC / "uifont.asm"],
             lambda: tool("genuifont.py"),
@@ -585,6 +586,37 @@ def steps(exe: str) -> list[Step]:
             ),
         ),
         Step(
+            "a8_geninter",
+            lambda: [
+                TOOLS / "a8_geninter.py",
+                ROOT / "ui" / "intermission" / "cpc_map.png",
+                ROOT / "ui" / "intermission" / "cpc_map_nodes.txt",
+                ROOT / "ui" / "intermission" / "WISPLAT_160.png",
+                ROOT / "ui" / "intermission" / "WIURH0_160.png",
+                ROOT / "ui" / "intermission" / "WIURH1_160.png",
+                ROOT / "ui" / "intermission" / "WIURHT_160.png",
+                *map_json(),
+            ],
+            lambda: [SRC / "a8inter_data.asm"],
+            lambda: tool("a8_geninter.py"),
+        ),
+        Step(
+            "gena8intersyms",
+            lambda: [TOOLS / "gena8intersyms.py", TOOLS / "mkreloc.py", ROOT / "game.lbl"],
+            lambda: [SRC / "a8intersyms.asm"],
+            lambda: tool("gena8intersyms.py", "--labels", "game.lbl"),
+        ),
+        Step(
+            "acme a8inter.asm",
+            lambda: asm_inputs(SRC / "a8inter.asm"),
+            lambda: [ROOT / "inter.prg", ROOT / "inter.lbl"],
+            lambda: acme(
+                exe,
+                ["-v3", "--vicelabels", str(ROOT / "inter.lbl"), "a8inter.asm"],
+                ["inter.prg"],
+            ),
+        ),
+        Step(
             "mkatr",
             lambda: [
                 TOOLS / "mkatr.py",
@@ -598,6 +630,7 @@ def steps(exe: str) -> list[Step]:
                 ROOT / "tab.prg",
                 ROOT / "menu.prg",
                 ROOT / "qsave.prg",
+                ROOT / "inter.prg",
                 *map_prgs(),
                 *enemy_prgs(),
             ],

@@ -2701,11 +2701,7 @@ update_triggers
 	pha
 	tya
 	pha
-!if PLATFORM >= PLAT_BBC {
 	jsr bbc_trig_enter
-} else {
-	jsr trig_enter
-}
 	pla
 	tay
 	pla

@@ -1930,7 +1930,9 @@ button:disabled {
 
 /* the CPC screen's extents: lines just outside the picture, covering none of it */
 #im-preview-canvas.cpc,
-#im-preview-canvas.a2e {
+#im-preview-canvas.a2e,
+#im-preview-canvas.zx,
+#im-preview-canvas.c64 {
   box-sizing: content-box;
   border-top: 1px solid #f2d36b;
   border-bottom: 1px solid #f2d36b;

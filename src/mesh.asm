@@ -448,13 +448,14 @@ plane_pvert
 	clc
 	lda box_x
 	adc box_sx
-	bcc .pp_x
+	bcc +
 	lda #255
-	jmp .pp_x
-.pp_minx
++	sec
+	bcs .pp_x
+.pp_minx				; 1 less: cam_xh drops the fraction, which must not cull a box in view
 	lda box_x
+	clc
 .pp_x
-	sec
 	sbc cam_xh
 	jsr .pp_absd
 	eor rot0			; bit7 = sign of Nx·dx
@@ -471,13 +472,14 @@ plane_pvert
 	clc
 	lda box_z
 	adc box_sz
-	bcc .pp_z
+	bcc +
 	lda #255
-	jmp .pp_z
++	sec
+	bcs .pp_z
 .pp_minz
 	lda box_z
+	clc
 .pp_z
-	sec
 	sbc cam_zh
 	jsr .pp_absd
 	eor rot1			; bit7 = sign of Nz·dz

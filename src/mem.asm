@@ -7,10 +7,12 @@
 ; mouse_en is ZP $cd.
 ; Low RAM through RB_CELL is the BSS ceiling (skeleton, cheats, mouse).
 
+PLAT_C64	= 0
 PLAT_A8		= 1
 PLAT_BBC	= 2
 PLAT_A2		= 3
 !ifndef PLATFORM { PLATFORM = PLAT_A8 }
+!if PLATFORM = PLAT_C64 { !source "c64/c64mem.asm" }
 !if PLATFORM = PLAT_BBC {
 LOW_OFF = 0
 !source "bbc/bbcmem.asm" }
@@ -20,7 +22,7 @@ LOW_OFF = 0
 !ifndef LOW_OFF { LOW_OFF = 0 }
 
 LOADER_BASE	= $0801
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM <= PLAT_A8 {
 LOCODE_BASE	= $0900			; MENU overlay, then game
 }
 ; $08F6 is video_ms (menu). $08F7-$08F8 are near_box_xz scratch during play.
@@ -35,7 +37,7 @@ game_complete	= $08FE + LOW_OFF
 difficulty	= $08FF + LOW_OFF			; menu skill 0..2 (too young / hurt me / ultra-violence)
 ; Mouse on/off. Not $38 — GAME uses that for dt_ms.
 ; init_irq / LoadLevel must not clear it. BBC: page 1 (bbcmem.asm).
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM <= PLAT_A8 {
 mouse_en	= $cd
 }
 
@@ -105,6 +107,7 @@ UI_FONT_PAGES	= 8			; 256 glyphs, ASCII-indexed from doomfont.png
 ;    (8 blank lines)
 ;  5                  trigger message   brighter yellow
 ;  6 seam
+!if PLATFORM != PLAT_C64 {
 HUD_ROW		= 0			; frame ms FFF
 HUD_ROW_TITLE	= 0			; "Doom64" (same row as FFF)
 HUD_ROW_MAP	= 1			; map display name
@@ -133,11 +136,10 @@ HUD_OFF4	= HUD_ROW4 * 40 + HUD_COL
 !if PLATFORM = PLAT_A8 {
 HUD_TITLE_COL	= 17			; (40 - len "DoomA8") / 2
 }
-!if PLATFORM >= PLAT_BBC {
-; BBC stat rows 27-29, cols 18-21 (32x24 px, centred) left clear for a face:
-;  27      {000 health [FACE] armour  ]
-;  28      |000        [FACE]        \
-;  29 FFF  }000   100  [FACE]  000    ]
+; Stat rows: cols 18-21 (32x24 px, centred) hold the face:
+;  row 2           {000 health [FACE] armour  ]
+;  row 3           |000        [FACE]        \
+;  row 4    FFF    }000   100  [FACE]  000    ]
 HUD_AMMO_ICON	= 6
 HUD_AMMO_NUM	= 7
 HUD_HP_LABEL	= 11
@@ -149,16 +151,7 @@ HUD_KEY_COL_YEL	= 30
 HUD_KEY_COL_RED	= 31
 HUD_FACE_COL	= 18			; face slot: HUD_FACE_W cols x stat rows 2-4
 HUD_FACE_W	= 4
-} else {
-HUD_AMMO_ICON	= 8
-HUD_AMMO_NUM	= 9
-HUD_HP_LABEL	= 13
-HUD_AR_LABEL	= 21
-HUD_HP_NUM	= 15
-HUD_AR_NUM	= 22
-HUD_KEY_COL_BLU	= 30			; keycard glyphs, one per ammo row
-HUD_KEY_COL_YEL	= 29
-HUD_KEY_COL_RED	= 30
+FACE_CH		= 1			; A8 / C64: its 20 glyphs in the UI charset (tools/genuifont.py)
 }
 HUD_CH_SP	= $20			; ASCII space / digits / letters in UI charset
 HUD_CH_PLUS	= $2b
@@ -179,8 +172,11 @@ HUD_CH_ROCKET	= $7d
 HUD_CH_KEY_RED	= $5b			; '[' .. ']' after 'Z': red, yellow, blue
 HUD_CH_KEY_YEL	= $5c
 HUD_CH_KEY_BLU	= $5d
-COL_HUD		= 8			; orange digits
+COL_HUD		= 7			; yellow: ammo and messages (c64_hud_colors has the rest)
 COL_HUD_DIM	= 2			; dark red stage letters
+COL_HUD_HEALTH	= 10			; light red
+COL_HUD_ARMOUR	= 5			; green
+COL_HUD_COMBAT	= 14			; combat armour: light blue
 
 ; Judd quarter-square (disk sqt @ $F000, page-aligned; mulset_* stores lo only)
 ; Under KERNAL — multiply only with $01=$30 (same as A-side LUTs).
@@ -341,6 +337,24 @@ MOUSE_BSS_END	= mouse_v + 1
 !if  MOUSE_BSS_END > RB_CELL {
 	!error "mouse BSS overlaps rb_n"
 }
+!if PLATFORM = PLAT_A8 {
+INTER_BASE	= $A300			; intermission overlay loaded over heap between levels
+A8_ST_BASE	= MOUSE_BSS_END
+st_secrets	= A8_ST_BASE
+st_ms_l		= st_secrets + 1
+st_ms_h		= st_ms_l + 1
+st_tl		= st_ms_h + 1
+st_th		= st_tl + 1
+st_k		= st_th + 1
+st_kt		= st_k + 1
+st_i		= st_kt + 1
+st_it		= st_i + 1
+st_st		= st_it + 1
+A8_ST_END	= st_st + 1
+!if A8_ST_END > RB_CELL {
+	!error "A8 stats BSS overlaps rb_n"
+}
+}
 
 SKEL_PFX	= 4			; size.w, nv, ne; one baked batch follows
 
@@ -355,7 +369,7 @@ AIH_ENTRY	= 10
 AIH_POSE_OFF	= 12
 AIH_FLAGS	= 14
 AIH_SIZE	= 15
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM <= PLAT_A8 {
 AI_LINK_BASE	= $A000
 }
 ; Boot parks tab.prg here and a8_bind_tabs copies it before LoadLevel.
@@ -438,7 +452,14 @@ LOG_FOCAL	= 213			; round(32*log2(100))
 MESH_MAX_VERTS	= 16			; CAM/PROJ / VOC / COL_* slot count
 MESH_MAX_EDGES	= 32			; EDGE_VIS / CLIP_* slot count
 ANIM_MS		= 100			; walk step interval (ms)
-ZCLIP		= $0100			; 1.0 near plane (8.8)
+; Near plane (8.8). A vertical edge closer than this (a crate corner at the eye)
+; needs cube.asm .behind; the C64 and BBC have no room for that, so their plane
+; is at 0.5 instead.
+!if PLATFORM = PLAT_BBC or PLATFORM = PLAT_C64 {
+ZCLIP		= $0080
+} else {
+ZCLIP		= $0100
+}
 YAW_STEP	= 3
 PITCH_STEP	= 2
 PITCH_MIN	= $d0			; -48, signed about horizon 0
@@ -670,6 +691,7 @@ GAME_DL_N	= 146			; 14 head + LMS + 127 lines + JVB
 GAME_DL_JVB	= 144			; address word; byte 143 is the $41
 BMP_B		= $E000
 }
+!if PLATFORM != PLAT_C64 {
 WPN_PTR0	= 0
 WPN_PTR_FLASH	= 0
 WPN_PTR_FLASH2	= 0
@@ -684,6 +706,10 @@ COL_FLASH_Y	= 1			    ; yellow
 COL_FLASH_R	= 2			    ; red
 COL_SPLAT_HIT	= 2			; red (blood) (DO NOT CHANGE BACK TO PINK!)
 COL_SPLAT_MISS	= 0			; wall hit / spark; must differ from COL_SPLAT_HIT
+} else {
+FLASH_EN_L	= $10			; $d015 sprite 4
+FLASH_EN_R	= $20			; $d015 sprite 5
+}
 SPLAT_MSB	= $80			; $d010 / $d015 bit for sprite 7
 WPN_X0		= 160			; 2×2 top-left, visual centre 184
 WPN_X_SAW	= WPN_X0 - 8		; 64px saw centred on the viewport

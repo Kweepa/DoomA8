@@ -10,7 +10,8 @@ its red is orange; the caption takes the top 32 lines, the map lines 32-191. Wri
 
 Stream: per map row, a segment count, then per segment (skip, count, count screen bytes), a screen byte
 being 7 dots with bit 7 set. Sprite records (splat, "you are here" arrow): col, line, rows, bytes a row,
-then the bytes (OR-ed into a row).
+then the bytes (OR-ed into a row). The "you are here" text is one record for every level, on a byte boundary;
+each arrow record has the text's column and line in the two bytes before it.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ SPRITE_SY = SY / 0.64                         # the GBC sprites are drawn for a 
 A_BASE, A_MAX = 0x0200, 0x0600                # auxiliary RAM free for the stream's first part
 B_BASE, B_END = 0x1540, 0x2000
 WHITE, ORANGE = 1, 2
+HERE_W, HERE_H = 24, 32                       # "you are here" at twice the PNG's height, so glyph rows stay even
 
 
 def colour(p):
@@ -120,6 +122,37 @@ def sprite(name, fx, fy, w_to=None, h_to=None, white=False, flip=False):
     return bytes((b0, y0, rows, b1 - b0 + 1)) + bytes(data)
 
 
+def place_here(fat, fx, fy):
+    """Where "you are here" covers the least map art near the node at (fx, fy): text column, line and whether
+    the arrow is on the node's left. Columns are multiples of 7 fat pixels, byte boundaries. Beside the arrow
+    is preferred, then above or below it."""
+    im = Image.open(UI / "WIURHT_160.png").convert("RGBA")
+    ink = [(x, y) for y in range(HERE_H) for x in range(HERE_W)
+           if im.getpixel((int(x * im.width / HERE_W), int(y * im.height / HERE_H)))[3] > 0]
+    halo = {(x + i, y + j) for x, y in ink for i in (-1, 0, 1) for j in (-2, -1, 0, 1, 2)}
+    best = None
+    for left in (0, 1):
+        x0, x1 = (fx - 7, fx) if left else (fx + 1, fx + 8)    # the arrow's columns
+        for tx in range(0, W - HERE_W + 1, 7):
+            gap = x0 - (tx + HERE_W) if left else tx - x1
+            for ty in range(Y0, 192 - 22 + 1):
+                dy = ty - (fy - 16)                            # 0: the ink (22 lines) centred on the arrow
+                beside = 0 <= gap <= 7 and abs(dy) <= 8
+                stacked = (tx <= x1 and tx + HERE_W >= x0 and (ty + 22 <= fy - 9 and ty >= fy - 36
+                                                               or fy <= ty <= fy + 5))
+                if not (beside or stacked):
+                    continue
+                cover = 0
+                for x, y in halo:
+                    mx, my = tx + x, ty + y - Y0
+                    if 0 <= mx < W and 0 <= my < H and fat[my][mx]:
+                        cover += 4 if fat[my][mx] == WHITE else 1
+                score = cover + (max(gap, 0) + abs(dy) / 2 if beside else 20) + left
+                if best is None or score < best[0]:
+                    best = score, tx, ty, left
+    return best[1:]
+
+
 def read_nodes():
     nodes = []
     for line in (UI / "a2e_map_nodes.txt").read_text().splitlines():
@@ -149,11 +182,12 @@ def write(out: Path) -> None:
     for nx, ny in read_nodes():
         fx, fy = round(nx * SX), round(ny * SY) + Y0
         splat = sprite("WISPLAT_160", fx - 7, fy - 9, 14, 18)
-        if fx + 1 + 7 < W:
-            arrow = sprite("WIURH0_160", fx + 1, fy - 9, 7, 9, white=True)
-        else:
+        tx, ty, left = place_here(fat, fx, fy)
+        if left:
             arrow = sprite("WIURH1_160", fx - 7, fy - 9, 7, 9, white=True)
-        sprites.append((splat, arrow))
+        else:
+            arrow = sprite("WIURH0_160", fx + 1, fy - 9, 7, 9, white=True)
+        sprites.append((splat, bytes((2 * tx // 7, ty)) + arrow))
     names = [n.encode("ascii") + b"\0" for n in level_names()]
 
     base = B_BASE + len(b)
@@ -169,8 +203,9 @@ def write(out: Path) -> None:
     for i, (s, ar) in enumerate(sprites):
         put(f"splat{i}", s)
         put(f"arrow{i}", ar)
-    if base + len(blobs) < 0x1F90:  # build_a2 would take an operand inside the main low segment for main data
-        put("pad", bytes(0x1F90 - base - len(blobs)))
+    put("MAP_HERE", sprite("WIURHT_160", 0, 0, HERE_W, HERE_H, white=True))  # column, line patched at run time
+    if base + len(blobs) < 0x1FC8:  # build_a2 would take an operand inside the main low segment for main data
+        put("pad", bytes(0x1FC8 - base - len(blobs)))
     for tab, pre in (("MAP_NAME", "name"), ("MAP_SPLAT", "splat"), ("MAP_ARROW", "arrow")):
         put(tab + "_LO", bytes(lab[f"{pre}{i}"] & 255 for i in range(8)))
         put(tab + "_HI", bytes(lab[f"{pre}{i}"] >> 8 for i in range(8)))

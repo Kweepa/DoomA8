@@ -917,7 +917,12 @@ draw_rockets
 .dgr_rts
 	jmp rkt_red_off
 
-; Every rocket draws red. Restore ora before return so later lines stay paper.
+; Every rocket draws red on colour targets; A8 plots %10 directly in rkt_circle_ac; C64 uses hires pixels.
+!if PLATFORM <= PLAT_A8 {
+draw_rockets_red
+rkt_red_off
+	rts
+} else {
 draw_rockets_red
 	lda #$49
 	bne rkt_red_ops
@@ -941,6 +946,7 @@ rkt_red_ops
 	sta etu2+2
 	sta etu3+2
 	rts
+}
 
 ; One projected centre, then a screen triangle of half-extent RKT_R.
 ; Edges are clipped; off-screen corners are not pulled onto the border.
@@ -993,99 +999,160 @@ rkt_draw_one
 	sta gc_cyh
 	jmp rkt_circle_sc
 } else {
-	jsr .gdo_tl
-	jsr .gdo_lr
-	jmp .gdo_rt
+	jmp rkt_circle_ac
 }
 .gdo_rts
 	rts
 
-!if PLATFORM = PLAT_A8 {
-; Centered space: top (cx, cy+r), left (cx−r, cy−r), right (cx+r, cy−r).
-.gdo_tl
-	lda gdo_cx
-	sta ox0l
-	lda gdo_cxh
-	sta ox0h
+!if PLATFORM <= PLAT_A8 {
+; Midpoint circle of radius max(1, gdo_r) round centred (gdo_cx, gdo_cy).
+; A8 plots red (%10) in Mode-E; C64 plots hires pixel. Off-screen points skipped.
+rkt_circle_ac
 	clc
-	lda gdo_cy
-	adc gdo_r
-	sta oy0l
-	lda gdo_cyh
-	adc #0
-	sta oy0h
-	sec
 	lda gdo_cx
-	sbc gdo_r
-	sta ox1l
+	adc #SCREEN_CX
+	sta ox0l			; cx lo
 	lda gdo_cxh
+	adc #0
+	sta ox0h			; cx hi
+	sec
+	lda #SCREEN_CY
+	sbc gdo_cy
+	sta oy0l			; cy lo
+	lda #0
+	sbc gdo_cyh
+	sta oy0h			; cy hi
+	lda gdo_r
+	bne +
+	lda #1
++	sta rot0			; ix
+	lda #0
+	sta rot1			; iy
+	sec
+	lda #1
+	sbc rot0
+	sta dlo				; d = 1 - ix
+	lda #0
 	sbc #0
+	sta dhi
+.gc_loop
+	lda rot0
+	cmp rot1
+	bcc .gc_done
+	lda rot0
+	ldx rot1
+	jsr .gc_pt4
+	lda rot1
+	ldx rot0
+	jsr .gc_pt4
+	inc rot1
+	lda dhi
+	bmi .gc_in
+	dec rot0
+	sec				; t = iy - ix (16-bit signed); d += 2t + 1
+	lda rot1
+	sbc rot0
+	sta ylo
+	lda #0
+	sbc #0
+	sta yhi
+	jmp .gc_add
+.gc_in
+	lda rot1			; d += 2y + 1
+	sta ylo
+	lda #0
+	sta yhi
+.gc_add
+	asl ylo
+	rol yhi
+	sec
+	lda dlo
+	adc ylo
+	sta dlo
+	lda dhi
+	adc yhi
+	sta dhi
+	jmp .gc_loop
+.gc_done
+	rts
+
+; A = dx, X = dy (0..255). Plots (cx+-dx, cy+-dy).
+.gc_pt4
+	sta e1x				; dx
+	stx e1xh			; dy
+	clc
+	lda ox0l
+	adc e1x
+	sta ox1l			; cx + dx lo
+	lda ox0h
+	adc #0
 	sta ox1h
 	sec
-	lda gdo_cy
-	sbc gdo_r
-	sta oy1l
-	lda gdo_cyh
+	lda ox0l
+	sbc e1x
+	sta oy1l			; cx - dx lo
+	lda ox0h
 	sbc #0
 	sta oy1h
-	jmp clip_draw_xy
-.gdo_lr
-	sec
-	lda gdo_cx
-	sbc gdo_r
-	sta ox0l
-	lda gdo_cxh
-	sbc #0
-	sta ox0h
-	sec
-	lda gdo_cy
-	sbc gdo_r
-	sta oy0l
-	lda gdo_cyh
-	sbc #0
-	sta oy0h
 	clc
-	lda gdo_cx
-	adc gdo_r
-	sta ox1l
-	lda gdo_cxh
+	lda oy0l
+	adc e1xh
+	sta nlo				; cy + dy lo
+	lda oy0h
 	adc #0
-	sta ox1h
+	sta nhi
 	sec
-	lda gdo_cy
-	sbc gdo_r
-	sta oy1l
-	lda gdo_cyh
+	lda oy0l
+	sbc e1xh
+	sta e0x				; cy - dy lo
+	lda oy0h
 	sbc #0
-	sta oy1h
-	jmp clip_draw_xy
-.gdo_rt
+	sta e0xh
+	lda nlo
+	ldx nhi
+	jsr .gc_row
+	bcs +
+	lda ox1l
+	ldx ox1h
+	jsr .gc_col
+	lda oy1l
+	ldx oy1h
+	jsr .gc_col
++	lda e0x
+	ldx e0xh
+	jsr .gc_row
+	bcs .gc_rts
+	lda ox1l
+	ldx ox1h
+	jsr .gc_col
+	lda oy1l
+	ldx oy1h
+.gc_col
+	cpx #0
+	bne .gc_rts
+	cmp #SCREEN_XMAX
+	bcs .gc_rts
+!if PLATFORM = PLAT_C64 {
+	sta x0
+	jmp plot_pixel
+} else {
+	lsr
+	sta x0
+	jmp plot_red
+}
+; C=1 if y (A lo, X hi) is off-screen; else y0 set.
+.gc_row
+	cpx #0
+	bne .gc_off
+	cmp #SCREEN_YMAX
+	bcs .gc_off
+	sta y0
 	clc
-	lda gdo_cx
-	adc gdo_r
-	sta ox0l
-	lda gdo_cxh
-	adc #0
-	sta ox0h
+	rts
+.gc_off
 	sec
-	lda gdo_cy
-	sbc gdo_r
-	sta oy0l
-	lda gdo_cyh
-	sbc #0
-	sta oy0h
-	lda gdo_cx
-	sta ox1l
-	lda gdo_cxh
-	sta ox1h
-	clc
-	lda gdo_cy
-	adc gdo_r
-	sta oy1l
-	lda gdo_cyh
-	adc #0
-	sta oy1h
-	jmp clip_draw_xy
+.gc_rts
+	rts
 }
 
 gdo_cx	!byte 0

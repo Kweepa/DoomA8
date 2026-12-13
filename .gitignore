@@ -21,6 +21,9 @@ enemies/ai_*.bin
 enemies/ai_*.rel
 src/ai_game_syms.asm
 src/qsyms.asm
+src/a8intersyms.asm
+src/a8inter_data.asm
+build/a8/
 __pycache__/
 *.pyc
 
@@ -64,8 +67,23 @@ build/bbc/
 *_video.gbc
 *_video.sav
 
-# CPC spike build outputs
+# CPC build outputs and the pinned GBC sources
 cpc/build/
+
+# ZX Spectrum port build outputs (doomzx.dsk, copied to the root, is tracked)
+zx/build/
 
 # Apple IIe port build outputs
 build/a2/
+
+# CoCo 3 port build outputs (doomcc3.dsk, copied to the root, is tracked)
+cc3/build/
+
+# CoCo 3 ROM images
+coco3*.zip
+
+# C64 port build outputs (the disks and cart, in the root, are tracked)
+build/c64/
+
+# Intermission mock-ups
+build/cpc_inter_preview/

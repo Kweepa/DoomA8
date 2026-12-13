@@ -158,6 +158,8 @@ init_weapon_hw
 	sta splat_vx
 	sta splat_vy
 	sta splat_col
+	sta splat_anch
+	sta splat_trk
 	lda #$ff
 	sta emuz_pending
 	sta bite_splat_i
@@ -179,7 +181,9 @@ init_weapon_hw
 	sta key_wpn_pist
 	sta wpn1_held
 
-
+!if PLATFORM = PLAT_C64 {
+	jsr c64_reset_spr_cache
+}
 	rts
 
 ; First start: hardware + starting inventory.

@@ -33,6 +33,29 @@ plot_pixel
 a8_pair
 	!byte $c0,$30,$0c,$03
 
+; x0,y0. Clips. Mode-E pixel %10 (COLPF1 red). Y ends 0.
+plot_red
+	lda y0
+	cmp #128
+	bcs .pr_rts
+	lda x0
+	cmp #96
+	bcs .pr_rts
+	jsr a8_addr
+	lda x0
+	and #3
+	tax
+	ldy #0
+	lda (colptr),y
+	and a8_clr,x
+	ora a8_red,x
+	sta (colptr),y
+.pr_rts
+	rts
+
+a8_clr	!byte $3f,$cf,$f3,$fc
+a8_red	!byte $80,$20,$08,$02
+
 ; colptr = bmp + y*32 + 4 + (x>>2). x is a colour-clock pixel. Uses x0,y0.
 ; BMP_A/BMP_B are page aligned on a 4K boundary: bmp_lo is 0 and bmp_hi's low
 ; nibble is 0. Low byte (y&7)<<5 + x>>2 + 4 <= 251, so no carry; hi = y>>3 | bmp_hi.

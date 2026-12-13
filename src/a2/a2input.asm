@@ -151,7 +151,23 @@ a2_buttons
 	lda #1
 	sta in_fire
 +	ldx KBD				; a tap shorter than a tick still counts once
-	lda AKD
+	bpl +
+	lda a2_keyhead			; a new press: queue it for the cheats, lower case folded
+	sec
+	sbc a2_keytail
+	cmp #A2_KEYQ_N
+	bcs +				; full
+	lda a2_keyhead
+	and #A2_KEYQ_N-1
+	tay
+	txa
+	and #$7f
+	cmp #'a'
+	bcc .up
+	and #$5f
+.up	sta a2_keyq,y
+	inc a2_keyhead
++	lda AKD
 	bmi .down
 	txa
 	bmi .down
@@ -206,6 +222,8 @@ init_irq
 	sta joy_tries
 	lda #0
 	sta wpn1_held
+	sta a2_keyhead
+	sta a2_keytail
 	sta in_fire
 	sta in_wpn_pist
 	ldx #3

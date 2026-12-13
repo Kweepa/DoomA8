@@ -3,7 +3,7 @@
 !zone loader
 
 !source "asset_sizes.asm"
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM <= PLAT_A8 {
 !source "level_prefix.asm"
 } else {
 !source "bbc/level_prefix.asm"
@@ -44,6 +44,22 @@ FormatDosName
 ; Play NMI dead for a disk transfer. Preserves A. C clobbered.
 ; LoadPrg enter/exit, LoadLevel, maybe_stream_room all jsr here.
 load_irq_off
+!if PLATFORM = PLAT_C64 {
+	sei
+	pha
+	lda #BANK_IO
+	sta $01
+	lda #$7f
+	sta $dc0d
+	lda $dc0d
+	lda #0
+	sta $d01a
+	sta $d404				; silence SID V1-V3 during disk transfer
+	sta $d40b
+	sta $d412
+	pla
+	rts
+} else {
 	sei
 	pha
 
@@ -56,10 +72,18 @@ load_irq_off
 
 	pla
 	rts
+}
 
 
 ; DMA off. a8_vbi keeps it off while den_arm == 1.
 blank_screen
+!if PLATFORM = PLAT_C64 {
+	lda #0
+	sta $d015
+	sta $d020
+	sta $d021
+	rts
+} else {
 !if PLATFORM = PLAT_A8 {
 	lda #0
 	sta $d400
@@ -67,6 +91,7 @@ blank_screen
 	jsr bbc_blank_screen
 }
 	rts
+}
 
 
 ; Shift-S / Shift-L. a8_keys latches one per press. The QSAVE overlay (a8qsave.asm)
@@ -78,6 +103,9 @@ qs_name		!text "QSAVE"
 		!byte 0
 
 poll_quick_keys
+!if PLATFORM = PLAT_C64 {
+	jmp c64_poll_quick_keys
+} else {
 	lda in_qload
 	bne .pq_load
 	lda in_qsave
@@ -132,6 +160,7 @@ poll_quick_keys
 	sta den_arm
 .pq_rts
 	rts
+}
 
 ; A = overlay command. Loads QSAVE at QS_OVL and jumps in; its C comes back.
 qs_call
@@ -148,7 +177,11 @@ qs_call
 	bcs .qc_rts
 	jmp QS_OVL
 } else {
+!if PLATFORM >= PLAT_BBC {
 	jmp bbc_qs_call
+} else {
+	rts
+}
 }
 .qc_rts
 	rts
@@ -192,9 +225,18 @@ LoadLevel
 	jsr load_irq_off			; play IRQ dead before any disk
 
 	jsr blank_screen
+!if PLATFORM = PLAT_C64 {
+	lda $d011
+	and #%11101111				; DEN off through the map load
+	sta $d011
+}
 	lda #1
 	sta den_arm
 .ll_dos
+!if PLATFORM = PLAT_C64 {
+	lda #BANK_IO
+	sta $01
+}
 
 	lda #<HEAP_LIM
 	sta heap_top
@@ -420,6 +462,9 @@ stream_room_enemies
 ; After movement, before draw_enemies. AB→A keeps orphans and skips the swap.
 ; Disk via LoadPrg (CLI on KERNAL $FFD5). load_irq_off first — sei is not enough.
 maybe_stream_room
+!if PLATFORM = PLAT_C64 {
+	jmp c64_maybe_stream_room
+} else {
 	lda room_idx
 	cmp stream_room
 	bne .msr_need
@@ -444,6 +489,7 @@ maybe_stream_room
 	rts
 .msr_fail
 	jmp load_fail_hang
+}
 
 ; Parse QAI1 at load_dest: magic, sizes, pose/code bases, reloc delta.
 ; Leaves src_ptr at load_dest. C=0 ok, C=1 malformed.
@@ -1040,6 +1086,9 @@ PL_DEATH_WAIT_MS	= 1000			; GBC; the 6502 ports count frames
 PL_DEATH_FRAMES	= 50			; about a second on the floor, after the scream
 
 death_restart
+!if PLATFORM = PLAT_C64 {
+	jmp c64_death_restart
+} else {
 	ldx #$ff
 	txs
 !if PLATFORM = PLAT_A2 {
@@ -1068,6 +1117,7 @@ death_restart
 	jmp load_fail_hang
 .dw_ok
 	jmp main
+}
 
 ; In-play reload: keep HP / ammo / weapons. C=0 ok.
 restart_level
@@ -1088,6 +1138,18 @@ restart_level
 
 ; Play bring-up shared by start and restart_level. I=1 on return.
 play_up1
+!if PLATFORM = PLAT_C64 {
+	sei
+	lda #BANK_IO
+	sta $01
+	jsr game_zp_init
+	jsr line_tab_init
+	jsr fill_colour
+	jsr init_vic
+	jsr init_irq
+	jsr prof_init
+	jmp play_sound_init
+} else {
 	sei
 
 !if PLATFORM = PLAT_A8 {
@@ -1102,9 +1164,28 @@ play_up1
 	jsr init_irq
 	jsr prof_init
 	jmp play_sound_init
+}
 
 ; Charsets, HUD, world. Ends with CLI (room_idx valid: pulls its poses).
 play_up2
+!if PLATFORM = PLAT_C64 {
+	lda #BANK_RAM				; all RAM; I/O only in IRQ
+	sta $01
+	jsr clear_charsets
+	jsr fill_margin_glyph
+	lda #BANK_IO				; colour RAM + HUD after charset wipe
+	sta $01
+	jsr init_hud
+	jsr hud_ammo
+	jsr hud_keys
+	lda #BANK_RAM
+	sta $01
+	jsr mulset_init
+	jsr world_init
+	jsr maybe_stream_room
+	cli
+	rts
+} else {
 	jsr mulset_init
 	jsr world_init
 !if VIDEO {
@@ -1115,86 +1196,6 @@ play_up2
 	jsr hud_ammo
 	jsr hud_keys
 	jmp a8_nmi_on
-
-!if PLATFORM = PLAT_A8 {
-; "entering" / map name, centered, for ENTER_HOLD_MS. NMI is on and
-; den_arm is 1. Death and quickload do not call this.
-ENTER_HOLD_MS	= 2000
-
-enter_card
-	jsr hud_enter_rows
-!if PLATFORM = PLAT_A8 {
-	lda #<enter_dl
-	sta dl_top+2
-	lda #>enter_dl
-	sta dl_top+3
-} else {
-	jsr bbc_enter_view
-}
-	lda #2
-	sta den_arm
-	lda #0
-	sta enter_wait_l
-	sta enter_wait_h
-.ec_hold
-	lda frame_flag
-.ec_wf
-	cmp frame_flag
-	beq .ec_wf
-!if PLATFORM >= PLAT_BBC {
-	jsr bbc_card_tick
-}
-	clc
-	lda enter_wait_l
-	adc sample_ms
-	sta enter_wait_l
-	lda enter_wait_h
-	adc #0
-	sta enter_wait_h
-	cmp #>ENTER_HOLD_MS
-	bcc .ec_hold
-	bne .ec_blank
-	lda enter_wait_l
-	cmp #<ENTER_HOLD_MS
-	bcc .ec_hold
-.ec_blank
-	lda #1
-	sta den_arm
-	lda frame_flag
-.ec_bf
-	cmp frame_flag
-	beq .ec_bf
-!if PLATFORM = PLAT_A8 {
-	lda #<DL
-	sta dl_top+2
-	lda #>DL
-	sta dl_top+3
-} else {
-	jsr bbc_game_view
-}
-	jsr init_hud
-	jsr hud_ammo
-	jsr hud_keys
-!if PLATFORM = PLAT_A8 {
-	lda #0
-	sta $d40e				; NMI off: sei does not block it
-} else {
-	jsr bbc_nmi_off
-	lda #0
-}
-	tax
-.ec_z
-	sta in_fwd,x
-	inx
-	cpx #12					; in_fwd .. in_turn_r
-	bcc .ec_z
-	sta mouse_turn
-	sta mouse_turn_h
-	lda vbi_count_l
-	sta vbi_last_l
-	lda vbi_count_h
-	sta vbi_last_h
-	jmp a8_nmi_on
 }
 
 next_level
@@ -1204,6 +1205,12 @@ next_level
 !if PLATFORM >= PLAT_BBC {
 	jsr bbc_level_stats
 	jsr bbc_map_card
+} else {
+!if PLATFORM = PLAT_C64 {
+	jsr c64_intermission
+} else {
+	jsr a8_intermission
+}
 }
 	inc level_num
 	lda level_num
@@ -1215,9 +1222,6 @@ next_level
 	bcs episode_done
 	lda #1
 	sta den_arm				; DEN stays off until the next published frame
-!if PLATFORM = PLAT_A8 {
-	jsr enter_card
-}
 	rts
 
 episode_done
@@ -1236,18 +1240,35 @@ install_reboot_stub
 
 ; Reload boot (doom64) and re-enter menu.
 reboot_game
-
+!if PLATFORM = PLAT_C64 {
+	jmp c64_reboot_game
+} else {
 	jmp a8_reboot_menu
+}
 
 
 load_fail_hang
 
+!if PLATFORM = PLAT_C64 {
+	lda #BANK_IO
+	sta $01
+	jsr init_vic
+	lda #2					; red border
+	sta $d020
+} else {
 !if PLATFORM = PLAT_A8 {
 	lda #$42
 	sta $d01a
 } else {
 	jsr bbc_fail_colour
 }
+}
 
 .lfh
 	jmp .lfh
+!if PLATFORM = PLAT_C64 {
+!source "c64/c64load.asm"
+}
+!if PLATFORM = PLAT_A8 {
+!source "a8inter_stub.asm"
+}

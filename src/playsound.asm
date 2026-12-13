@@ -46,8 +46,11 @@ fs_save_x
 ; SID Fn-lo offset from $d400 per channel (V1/V2/V3).
 ; Atari: AUDF offset from $D200 (channels 1-3).
 sfx_sid_base
-
+!if PLATFORM = PLAT_C64 {
+	!byte $00, $07, $0e
+} else {
 	!byte $00, $02, $04
+}
 
 
 ; ------------------------------------------------------------------
@@ -73,6 +76,18 @@ play_sound_init
 	dex
 	bpl .psi_ch
 
+!if PLATFORM = PLAT_C64 {
+	ldx #$18
+	lda #0
+.psi_clr
+	sta $d400,x
+	dex
+	bpl .psi_clr
+	jsr sfx_voice_adsr_all
+	lda effects_vol
+	and #SFX_VOL
+	sta $d418
+} else {
 !if PLATFORM = PLAT_A8 {
 	jsr a8_pokey_play
 	lda #0
@@ -84,7 +99,29 @@ play_sound_init
 	jsr a8_pokey_play
 	jsr bbc_sfx_silence
 }
+}
 	rts
+
+!if PLATFORM = PLAT_C64 {
+sfx_voice_adsr_all
+	lda #$00
+	sta $d402
+	sta $d409
+	sta $d410
+	lda #$08
+	sta $d403
+	sta $d40a
+	sta $d411
+	lda #$00
+	sta $d405
+	sta $d40c
+	sta $d413
+	lda #$f0
+	sta $d406
+	sta $d40d
+	sta $d414
+	rts
+}
 
 
 ; ------------------------------------------------------------------
@@ -151,6 +188,14 @@ play_sound_commit
 	pla
 	and #$f0				; attack<<4, decay 0
 	sta sfx_sr
+!if PLATFORM = PLAT_C64 {
+	lda sfx_sid_base,x
+	tay
+	lda #0
+	sta $d404,y				; gate off so attack sees 0 to 1
+	lda sfx_sr
+	sta $d405,y
+}
 
 
 	clc
@@ -186,6 +231,11 @@ stop_streamed_sfx
 	sta sfx_index,x
 	lda #0
 	sta sfx_priority,x
+!if PLATFORM = PLAT_C64 {
+	cpx #2
+	bne .sss_n
+	jsr c64_v3_filler_restore
+}
 .sss_n
 	dex
 	bpl .sss_lp
@@ -248,11 +298,32 @@ update_sfx
 	sta sfx_index,x
 	lda #0
 	sta sfx_priority,x
+!if PLATFORM = PLAT_C64 {
+	cpx #2
+	bne .us_stop_vol
+	jsr c64_v3_filler_restore
+.us_stop_vol
+	lda effects_vol
+	and #SFX_VOL
+	sta $d418
+}
 	jmp .us_next
 
-; sfx_id = POKEY AUDF (0 = silence); sfx_ch = channel.
+; sfx_id = POKEY AUDF / SID Fn hi (0 = silence); sfx_ch = channel.
 sfx_write_tone
-
+!if PLATFORM = PLAT_C64 {
+	ldx sfx_ch
+	lda sfx_sid_base,x
+	tay
+	lda #$80
+	sta $d400,y
+	lda sfx_id
+	sta $d401,y
+	lda #$f0
+	sta $d406,y
+	lda #$41
+	sta $d404,y
+} else {
 !if PLATFORM = PLAT_A8 {
 	ldx sfx_ch
 	lda sfx_sid_base,x
@@ -266,11 +337,19 @@ sfx_write_tone
 } else {
 	jsr bbc_sfx_write_tone
 }
+}
 	rts
 
 
 ; sfx_ch = channel → gate off that voice
 sfx_gate_off
+!if PLATFORM = PLAT_C64 {
+	ldx sfx_ch
+	lda sfx_sid_base,x
+	tay
+	lda #0
+	sta $d404,y
+} else {
 !if PLATFORM = PLAT_A8 {
 	ldx sfx_ch
 	lda sfx_sid_base,x
@@ -281,8 +360,82 @@ sfx_gate_off
 } else {
 	jsr bbc_sfx_gate_off
 }
-
+}
 	rts
+
+!if PLATFORM = PLAT_C64 {
+; V3 idle filler: chainsaw motor (if WPN_SAW equipped) beats elevator rumble.
+; Called once per mid-split after update_sfx, and when V3 finishes a one-shot.
+c64_v3_filler_restore
+sfx_v3_filler
+	lda sfx_index+2
+	bpl .v3_rts				; world SFX still owns V3
+	lda effects_vol
+	and #SFX_VOL
+	beq .v3_off
+	lda cur_weapon
+	cmp #WPN_SAW
+	beq .v3_saw
+	lda elev_noise_n
+	bne .v3_elev
+.v3_off
+	lda #0
+	sta $d412
+.v3_rts
+	rts
+.v3_elev
+	lda #$02
+	sta $d40f
+	lda #$00
+	sta $d40e
+	sta $d413
+	lda #$f8
+	sta $d414
+	lda #$81
+	sta $d412
+	rts
+.v3_saw
+	lda key_fire
+	beq .v3_saw_idle
+	lda saw_bite
+	bne .v3_saw_bite
+	lda frame_flag
+	and #1
+	beq .v3_off
+	lda #$08
+	sta $d40f
+	lda #$80
+	bne .v3_saw_play
+.v3_saw_idle
+	lda frame_flag
+	and #2
+	beq .v3_off
+	lda #$02
+	sta $d40f
+	lda #$40
+	bne .v3_saw_play
+.v3_saw_bite
+	lda saw_rng
+	bne +
+	lda #$7b
++	asl
+	bcc +
+	eor #$1d
++	sta saw_rng
+	and #$0f
+	clc
+	adc #$06
+	sta $d40f
+	lda #$f0
+.v3_saw_play
+	sta $d414
+	lda #$00
+	sta $d40e
+	sta $d413
+	lda #$81
+	sta $d412
+	rts
+}
 
 ; V3 elevator rumble is a8_noise. Chainsaw rumble is POKEY channel 4
 ; (a8_saw). On SID both are this V3 filler; the saw wins while equipped.

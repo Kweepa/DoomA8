@@ -5,7 +5,9 @@ made smaller), menus in double hi-res, one 140K disk, speaker sound, tested in A
 
 **State (2026-12-05):** `doomapple.dsk` boots into the menu; choosing a skill loads the game. Doors,
 enemies, level advance and sound checked in AppleWin. The menu is checked in the model only. No menu
-music, quicksave. Stats and map cards checked in the model only.
+music, quicksave. Stats and map cards checked in the model only. The typed cheats (`iddqd`, `idkfa`,
+`idmap1N`; `src/cheats.asm`) are checked in the model only: `a2input.asm` queues each new key press (four
+deep) in the stack page and `apply_cheats` takes them once a frame.
 
 Controls: a joystick is required. Stick moves and turns, button 0 (Open-Apple) fires, button 1
 (Closed-Apple) turns left / right into strafe, keys 1-5 pick weapons. There are no movement keys: the
@@ -21,8 +23,8 @@ run-a2.bat
 | segment | where | bytes | free |
 |---|---|---|---|
 | low (line, clear) | main `$1540-$1FFF` | 2,630 | 122 |
-| main | `$6000-$BFFF` | 24,437 | 139 |
-| aux (game logic) | auxiliary `$2000-$5FFF` | 16,089 | 295 |
+| main | `$6000-$BFFF` | 24,572 | 4 |
+| aux (game logic) | auxiliary `$2000-$5FFF` | 16,266 | 118 |
 | thunks | language card `$DF00-$E3FF` | 1,166 | 114 |
 | heap | language card `$E400-$FFEF` | 7,152 | |
 
@@ -79,7 +81,7 @@ rows 19-21, white on black. 40 cells of 7 dots: the A8 UI font without its leftm
 BBC's face art without 2 blank columns each side. Changed cells are drawn into both pages after the
 flip. The keycard glyphs are told apart by position only.
 
-The frame time in ms is at the left of the last stat row (`HUD_FRAME_MS`, on for the Apple only). It
+`HUD_FRAME_MS = 1` (off in all builds) shows the frame time in ms at the left of the last stat row. It
 counts 17 ms ticks, so it steps by 17 and reads low when blanks are missed.
 
 ## Sound (`a2sound.asm`)
@@ -98,9 +100,9 @@ Death goes through `a2_death_wait` (scream, then 1 s): the shared wait needs an 
 
 ## Damage and radsuit
 
-The hurt flash is orange paper: `clear_draw` swaps its two bytes, at no cost. There is no border colour,
-so the radsuit paints the byte columns beside the view green (`a2_strips`), and death paints them
-orange. Painting both pages takes 40-50 ms, so nothing in combat does it.
+The hurt flash is orange paper (blue in an orange room), chosen in `clear_draw` at no cost. There is no border
+colour, so the radsuit paints the byte columns beside the view green (`a2_strips`). Painting both pages
+takes 40-50 ms, so nothing in combat does it.
 
 ## Level-end cards (`a2auxstats.asm`, `a2auxmap.asm`, `a2stats.asm`)
 
@@ -112,10 +114,10 @@ shotgun cock on leaving a card. Fire skips the roll-in, then leaves. `a2_hud_dir
 the HUD flush redraw every cell afterwards.
 
 Stats: kills / items / secret %, time and par, counted up; E1M8 has none. The map card follows: the BBC's
-pictures (finished level + splats, the new splat, "Entering" + the arrow blinking by page flip). The art is
+pictures (finished level + splats, the new splat, "Entering" + the arrow and "you are here" blinking by page flip). The art is
 `tools/a2_genmap.py` from `ui/intermission/bbc_map.png`: 140 x 160 fat pixels (green white, red orange) as a
-row stream in auxiliary RAM `$0200-$07FF` and `$1540-$1FFF` (two disk chunks), with the node splats, arrows
-and level names. Aux code builds each picture a row at a time in a buffer (stream, then the sprites that
+row stream in auxiliary RAM `$0200-$07FF` and `$1540-$1FFF` (two disk chunks), with the node splats, arrows,
+the "you are here" text and level names. Aux code builds each picture a row at a time in a buffer (stream, then the sprites that
 cover the line) and writes the main screen with RAMWRT off, so almost no main code is spent on it.
 
 ## Disk
@@ -128,13 +130,12 @@ returns through `$0801`.
 
 ## Not done
 
-- Disk code (quicksave) has to fit in main's 139 bytes. It will not: the weapon art (about 2K) moves to aux,
+- Disk code (quicksave) has to fit in main's 4 bytes. It will not: the weapon art (about 2K) moves to aux,
   or the code goes into aux (`$0200-$07FF` has 6 bytes spare, `$1540-$1FFF` 64, code 295).
 - No PAL time base.
 - Indirect and self-modified calls across the banks are not routed.
 - Hooks marked STUB in `a2stubs.asm` / `a2auxstubs.asm`.
 - Menu music.
-- The map card has no "you are here" text (the arrow only): no room in the map data.
 - The DHGR half of aux (`$2000-$3FFF`) overlaps the aux code, so the intermission cards cannot be double
   hi-res without reloading it.
 
@@ -173,6 +174,9 @@ ACME lists `!pseudopc` code at its physical address; `build_a2.py` allows for th
 
 ## Screen
 
-Blue paper, white ink, orange red, bit 7 set on every byte (scheme 1, checked in AppleWin with TV
-emulation). `a2_run.hgr_png` colours dot pairs only; composite fringing is not modelled.
+White ink, orange red. The paper follows the hue of the room's editor colour (`apply_room_palette`): grey black,
+yellow / orange / red / brown orange, magenta and purple violet, green green, blue and cyan blue. Black, orange
+and blue keep bit 7 set (scheme 1, checked in AppleWin with TV emulation); violet and green need it clear,
+so `plot_red` and the red blits set it, which turns the paper in those bytes orange / blue. An orange room
+draws its red things white. `a2_genmap.py` pads the map tables past the low segment, which now ends at `$1FBD`. `a2_run.hgr_png` colours dot pairs only; composite fringing is not modelled.
 `a2_colour.py --png` and `run-a2-colour.bat` are the scheme viewer.

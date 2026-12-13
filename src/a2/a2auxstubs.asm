@@ -9,12 +9,45 @@ bbc_qs_restore_leaves
 	rts
 
 ; Cheat key reader and tables (cheats.asm is on this side)
-bbc_cheat_key
+bbc_cheat_key				; C=0: A = the next queued key; C=1: none
+	ldx a2_keytail
+	cpx a2_keyhead
 	sec
+	beq +
+	txa
+	and #A2_KEYQ_N-1
+	tax
+	lda a2_keyq,x
+	inc a2_keytail
+	clc
++	rts
+
+; There is no interrupt: apply_cheats runs the queued keys through check_cheats.
+a2_cheats
+-	lda a2_keytail
+	cmp a2_keyhead
+	beq +
+	jsr check_cheats
+	lda #0
+	sta cheat_kdown			; each queued key is a press of its own
+	beq -
++	rts
+
+; The messages are in auxiliary memory: src_ptr's string -> a2_msg.
+a2_share_msg
+	ldy #$ff
+-	iny
+	lda (src_ptr),y
+	sta a2_msg,y
+	bne -
+	lda #<a2_msg
+	sta src_ptr
+	lda #>a2_msg
+	sta src_ptr+1
 	rts
 BBC_KC_I	= 'I'
 BBC_KC_D	= 'D'
-bbc_cheat_kc		!text "DQD"
+bbc_cheat_kc		!text "DQDKFAMAP"
 bbc_cheat_kc_dig	!text "123456789"
 
 ; --- level store ----------------------------------------------------------------

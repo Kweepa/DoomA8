@@ -56,11 +56,48 @@ a8_reboot_menu
 	sta $c051			; text
 	jmp $c600			; slot 6
 
+; room_idx -> the paper (a2leaves.asm): the hue of the editor's colour picks it. An orange room flashes
+; blue when hurt and draws orange things white.
+apply_room_palette
+	ldx room_idx
+	+lda_mx room_bg
+	lsr
+	lsr
+	lsr
+	lsr
+	tax
+	lda hue_paper,x
+	tax
+	lda paper_odd,x
+	sta pap_odd
+	lda paper_xor,x
+	sta pap_xor
+	lda #PK_ORANGE			; the hurt flash
+	ldy #$ff
+	cpx #PK_ORANGE
+	bne +
+	lda #PK_BLUE
+	ldy #0
++	sty red_ok
+	tax
+	lda paper_odd,x
+	sta fl_odd
+	lda paper_xor,x
+	sta fl_xor
+	lda room_idx
+	sta palette_room
+	rts
+
+maybe_room_palette
+	lda room_idx
+	cmp palette_room
+	beq +
+	jmp apply_room_palette
++	rts
+
 ; --- STUBS -------------------------------------------------------------------
 a8_nmi_on
 bbc_nmi_off
-apply_room_palette			; one palette on this machine
-maybe_room_palette
 bbc_blank_screen
 bbc_fail_colour
 fill_colour

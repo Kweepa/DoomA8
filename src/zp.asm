@@ -197,7 +197,7 @@ pb_s2h		= $ed			; + $ee
 sg_b		= $ef
 
 ; Line-vs-AABB (util.asm). Live during AI / hitscan, not mesh stroke.
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM <= PLAT_A8 {
 ln_ax		= $f0
 ln_ay		= $f1
 ln_az		= $f2

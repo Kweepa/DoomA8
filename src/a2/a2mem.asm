@@ -50,6 +50,12 @@ SOUND_TABLE	= $0a80 + LOW_OFF
 
 mouse_en	= $0140
 joy_en		= $0141
+; Typed keys for the cheats: a2input.asm (main) puts them in, a2auxstubs.asm (aux) takes them.
+A2_KEYQ_N	= 4			; a power of two
+a2_keyhead	= $0142
+a2_keytail	= $0143
+a2_keyq		= $0144			; A2_KEYQ_N bytes
+a2_msg		= $0150			; a cheat message, for the HUD (main) to read
 
 ; Level store in auxiliary memory (tools/build_a2.py), read by LoadPrg.
 STORE_BASE	= $6000

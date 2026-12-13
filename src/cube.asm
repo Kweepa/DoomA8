@@ -550,9 +550,9 @@ vert_hoist
 	rts
 
 ; C=1 if this vertex z8.8 < ZCLIP. Always loads z_eye / z_eye_h.
-; ZCLIP lo = 0, so z >= ZCLIP is just z_eye_h >= >ZCLIP (unsigned, bit 7 clear).
-!if <ZCLIP != 0 {
-	!error ".zbcam compares the high byte only"
+; z >= 1.0 is just z_eye_h != 0 (bit 7 clear); z >= 0.5 also takes bit 7 of z_eye.
+!if ZCLIP != $0100 and ZCLIP != $0080 {
+	!error ".zbcam knows ZCLIP 1.0 and 0.5 only (.invz needs z >= 128)"
 }
 .zbcam
 	ldx vindex
@@ -561,8 +561,14 @@ vert_hoist
 	lda CAM_ZH,x
 	sta z_eye_h
 	bmi .zby
-	cmp #>ZCLIP
-	bcc .zby
+!if ZCLIP = $0100 {
+	beq .zby
+} else {
+	bne +
+	lda z_eye
+	bpl .zby
++
+}
 	clc
 	rts
 .zby
@@ -570,7 +576,7 @@ vert_hoist
 	rts
 
 ; inv = (FOCAL<<16) / (z>>k), k = unsigned 8-bit fit of z_eye (always ≥128 here).
-; z >= ZCLIP guarantees z_eye_h >= 1, so dlo lands in [128,255] → invzh LUT.
+; z >= ZCLIP is at least 128, so dlo lands in [128,255] → invzh LUT.
 proj_invz
 .invz
 !if PLATFORM = PLAT_A2 {
@@ -712,7 +718,14 @@ cube_clip
 .work
 	lda VOC,x
 	and VOC,y
+!if ZCLIP = $0080 {
 	bne .next			; same outside side, or both behind
+} else {
+	beq +
+	bpl .next			; same outside side
+	jmp .behind
++
+}
 	stx ei0
 	sty ei1
 	lda VOC,x
@@ -795,12 +808,30 @@ cube_clip
 	sta oy0l,x
 	lda PROJ_YH,y
 	sta oy0h,x
+!if ZCLIP = $0080 {
+	ldx #0				; plane 1.0 all the same when the front end is beyond it: the
+	lda CAM_ZH,y			; 8-bit fraction is twice as coarse on screen at 0.5
+	beq +
+	inx
+	lda #0
+	beq ++
++	lda #$80
+++	sta z_eye
+	stx z_eye_h
+	ldx ei0
+	sec
+	lda z_eye
+	sbc CAM_Z,x
+	sta nlo
+	lda z_eye_h
+} else {
 	ldx ei0
 	sec
 	lda #<ZCLIP
 	sbc CAM_Z,x
 	sta nlo
 	lda #>ZCLIP
+}
 	sbc CAM_ZH,x
 	sta nhi
 	sec
@@ -815,10 +846,12 @@ cube_clip
 	sta nc_n
 	lda dlo
 	sta nc_d
+!if ZCLIP = $0100 {
 	lda #<ZCLIP
 	sta z_eye
 	lda #>ZCLIP
 	sta z_eye_h
+}
 	jsr .invz
 	ldx ei0
 	ldy ei1
@@ -869,6 +902,92 @@ cube_clip
 	adc CAM_XH,x
 	sta nhi
 	rts
+
+!if ZCLIP = $0100 {
+; Both endpoints behind ZCLIP. A vertical edge 1/8 to 1 unit ahead (a crate
+; corner at the eye) still crosses the view: project it with everything * 8.
+.behind
+	stx ei0
+	sty ei1
+	lda (col_ptr),y			; vertical: the same XZ column
+	sta cur_col
+	txa
+	tay
+	lda (col_ptr),y
+	cmp cur_col
+	bne .bh_no
+	lda CAM_ZH,x
+	bne .bh_no
+	sta nhi
+	lda CAM_Z,x
+	cmp #32
+	bcc .bh_no
+	sta nlo
+	jsr .bh_x8
+	lda nlo
+	sta z_eye
+	lda nhi
+	sta z_eye_h
+	jsr .invz
+	lda ei0
+	ldx #0
+	jsr .bh_end
+	lda ei1
+	ldx #4
+	jsr .bh_end
+	jmp .cs
+.bh_no
+	jmp .next
+
+; A = vertex, X = its ox/oy slot (0/4): projected, outcode set.
+.bh_end
+	stx nc_s
+	pha
+	tax
+	jsr .bh_proj
+	ldx nc_s
+	sta ox0h,x
+	lda nlo
+	sta ox0l,x
+	pla
+	ora #CAM_Y - CAM_X
+	tax
+	jsr .bh_proj
+	ldx nc_s
+	sta oy0h,x
+	lda nlo
+	sta oy0l,x
+	jmp .mkoc
+
+; CAM_X,x limited to +-256 (further out is off the screen at z < 256), * 8,
+; projected -> nlo:nhi, A = nhi.
+.bh_proj
+	lda CAM_X,x
+	sta nlo
+	lda CAM_XH,x
+	beq .bh_in
+	cmp #$ff
+	beq .bh_in
+	asl
+	lda #0
+	sta nlo
+	lda #1
+	bcc .bh_in
+	lda #$ff
+.bh_in
+	sta nhi
+	jsr .bh_x8
+	jsr .cam_to_proj
+	lda nhi
+	rts
+.bh_x8
+	ldy #3
+-	asl nlo
+	rol nhi
+	dey
+	bne -
+	rts
+}
 
 ; C=0 accept (ox/oy inside), C=1 reject. oc0/oc1 preloaded by caller;
 ; each iteration recomputes only the endpoint that moved.

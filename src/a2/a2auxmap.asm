@@ -2,7 +2,7 @@
 ; after the stats card, before the level counter moves: level_num is the level just finished.
 ;   1  map + splats for the levels before it, "<level> / finished", one second
 ;   2  the new splat lands (explosion), fire
-;   3  map + all splats, "Entering / <next level>", the "you are here" arrow blinking, fire
+;   3  map + all splats, "Entering / <next level>", the "you are here" arrow + text blinking, fire
 ; Each picture is built row by row into ov_row (map stream, then the sprites that cover the line) and
 ; written to the hidden hi-res page, which is then shown: the arrow blinks by flipping pages. The map
 ; art, sprites and names are tools/a2_genmap.py's, in auxiliary RAM at MAP_A and MAP_B. Aux code reads
@@ -245,26 +245,20 @@ ov_decode
 .rts
 	rts
 
-; The splats and the arrow that cover line ov_y, OR-ed into ov_row. dst_ptr walks the records.
+; The splats, the arrow and the "you are here" text that cover line ov_y, OR-ed into ov_row. dst_ptr walks
+; the records. MAP_HERE is patched through dst_ptr: its address falls in main's low segment, so an absolute
+; operand would be relocated by build_a2.
 ov_sprites
 	ldx #0
 .next
 	stx ov_i
 	cpx ov_ns
-	bcc .splat
-	bne .done			; past the splats: the arrow, if any
-	ldy ov_arrow
-	bmi .done
-	lda MAP_ARROW_LO,y
-	sta dst_ptr
-	lda MAP_ARROW_HI,y
-	bne .have			; always
-.splat
+	bcs .extra
 	lda MAP_SPLAT_LO,x
 	sta dst_ptr
 	lda MAP_SPLAT_HI,x
-.have
 	sta dst_ptr+1
+.rec
 	ldy #1				; the record: column, line, rows, bytes a row
 	lda ov_y
 	sec
@@ -301,9 +295,47 @@ ov_sprites
 .skip
 	ldx ov_i
 	inx
-	bne .next			; always
+	jmp .next
 .done
 	rts
+.extra
+	ldy ov_arrow			; past the splats: the arrow and the text, if any
+	bmi .done
+	lda MAP_ARROW_LO,y		; -> the text's column and line, then the arrow's record
+	sta dst_ptr
+	lda MAP_ARROW_HI,y
+	sta dst_ptr+1
+	txa
+	sec
+	sbc ov_ns
+	beq .arrow
+	cmp #1
+	bne .done
+	ldy #0
+	lda (dst_ptr),y
+	pha
+	iny
+	lda (dst_ptr),y
+	tax				; .skip reloads X
+	lda #<MAP_HERE
+	sta dst_ptr
+	lda #>MAP_HERE
+	sta dst_ptr+1
+	txa
+	sta (dst_ptr),y
+	dey
+	pla
+	sta (dst_ptr),y
+.torec
+	jmp .rec
+.arrow
+	lda dst_ptr
+	clc
+	adc #2
+	sta dst_ptr
+	bcc .torec
+	inc dst_ptr+1
+	bne .torec			; always
 
 ; ov_row -> line ov_y of the page ov_page names, in main memory.
 ov_put

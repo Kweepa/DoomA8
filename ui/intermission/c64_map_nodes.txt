@@ -1,0 +1,10 @@
+# Level nodes, E1M1..E1M8, one "x y" per line: hires pixels on the C64 map (320x168, twice as wide
+# as c64_map.png). The splat is centred on the node; the "you are here" arrow's tip is on it.
+185 141
+148 123
+69 104
+209 87
+116 75
+166 45
+71 46
+135 22

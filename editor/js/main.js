@@ -721,22 +721,24 @@ const imPreviewView = new IntermissionPreviewView(document.getElementById("im-pr
 });
 
 const IM_PREVIEW_MACHINE_KEY = "quake64.imPreviewMachine";
+const IM_PREVIEW_MACHINES = ["bbc", "cpc", "a2e", "zx", "c64"];
+const IM_PREVIEW_PX = { a2e: "fat", zx: "1bpp" };
 
-/** Intermission camera preview screen: "bbc" (224 lines), "cpc" (168) or "a2e" (160). */
+/** Intermission camera preview screen: "bbc" (224 lines), "cpc" (168), "a2e" (160), "zx" (160) or "c64" (168). */
 function setImPreviewMachine(machine) {
   imPreviewView.setMachine(machine);
-  for (const m of ["bbc", "cpc", "a2e"]) {
+  for (const m of IM_PREVIEW_MACHINES) {
     document.getElementById(`btn-im-${m}`).classList.toggle("active", m === imPreviewView.machine);
   }
   document.getElementById("im-preview-hint").textContent =
-    `Drag to aim · ${imPreviewView.w}×${imPreviewView.h} ${imPreviewView.machine === "a2e" ? "fat" : "wide"} px (${imPreviewView.machine.toUpperCase()})`;
+    `Drag to aim · ${imPreviewView.w}×${imPreviewView.h} ${IM_PREVIEW_PX[imPreviewView.machine] ?? "wide"} px (${imPreviewView.machine.toUpperCase()})`;
   try {
     localStorage.setItem(IM_PREVIEW_MACHINE_KEY, imPreviewView.machine);
   } catch {
     /* storage unavailable */
   }
 }
-for (const m of ["bbc", "cpc", "a2e"]) {
+for (const m of IM_PREVIEW_MACHINES) {
   document.getElementById(`btn-im-${m}`).addEventListener("click", () => {
     setImPreviewMachine(m);
     imPreviewView.draw();

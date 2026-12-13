@@ -10,14 +10,38 @@ start
 	lda #$fe				; bit 0 clear: RAM under the OS
 	sta $d301
 	jsr a8_low_init				; before anything can use the heap
-}
 	jsr a8_bind_tabs
+} else {
+!if PLATFORM = PLAT_C64 {
+	lda #BANK_IO				; I/O + KERNAL, BASIC out (SEI)
+	sta $01
+	!if USE_KRILL = 0 {
+		jsr c64_hide			; before the heap takes the source back
+	}
+	; Zero $C800-$CFFF (sprite RAM + play BSS) against C64 power-on $ff stripes
+	lda #0
+	tax
+-
+	sta $c800,x
+	sta $c900,x
+	sta $ca00,x
+	sta $cb00,x
+	sta $cc00,x
+	sta $cd00,x
+	sta $ce00,x
+	sta $cf00,x
+	inx
+	bne -
+} else {
+	jsr a8_bind_tabs
+}
+}
 
 
 	lda #0
 	sta load_in_play
 	jsr cheat_init
-!if PLATFORM = PLAT_A8 {
+!if PLATFORM <= PLAT_A8 {
 	lda $ba
 	bne +
 	lda #8
@@ -41,10 +65,8 @@ start
 	jsr play_up1
 	jsr init_weapon
 	jsr play_up2
-!if PLATFORM = PLAT_A8 {
-	jsr enter_card
-} else {
-	lda vbi_count_l				; BBC: no entering card before the first level
+!if PLATFORM >= PLAT_A8 {
+	lda vbi_count_l				; no entering card before the first level
 	sta vbi_last_l
 	lda vbi_count_h
 	sta vbi_last_h
@@ -85,10 +107,11 @@ main
 	lda #2
 	sta den_arm
 .den_pub
-	jsr calc_frame_dt
-!if PLATFORM >= PLAT_BBC {
-	jsr st_time_tick
+!if PLATFORM = PLAT_C64 {
+	jsr prof_frame_sample
 }
+	jsr calc_frame_dt
+	jsr st_time_tick
 	jsr update_hurt_flash
 	jsr tick_crack
 	jsr update_powerup
@@ -129,7 +152,19 @@ main
 	jsr prof_add_bucket
 }
 .dead_tail
-!if PLATFORM >= PLAT_BBC {
+!set face_hidden = 0
+!if PLATFORM = PLAT_C64 {
+	!if USE_KRILL = 0 {
+		!set face_hidden = 1
+	}
+}
+!if face_hidden = 1 {
+	lda $01				; face_tick is under the KERNAL ROM
+	and #2
+	bne +
+	jsr face_tick
++
+} else {
 	jsr face_tick
 }
 	jsr hud_print

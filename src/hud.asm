@@ -4,17 +4,36 @@
 !zone hud
 
 init_hud
-!if PLATFORM >= PLAT_BBC {
 	lda #0					; level stats restart with the level (not with every room stream)
 	sta st_secrets
 	sta st_ms_l
 	sta st_ms_h
 	sta st_tl
 	sta st_th
-}
 !if PLATFORM = PLAT_A2 {
 	jsr a2_hud_dirty				; every cell is drawn again (the stats card blanks the screen)
 }
+!if PLATFORM = PLAT_C64 {
+	; Rows 0–7 (320 bytes): spaces + yellow (c64_hud_colors has the rest); row 8: solid black seam.
+	ldx #0
+	lda #HUD_CH_SP
+-	sta HUD_SCR,x			; the two overlap: 320 bytes
+	sta HUD_SCR + 64,x
+	inx
+	bne -
+	lda #COL_HUD
+-	sta $d800,x
+	sta $d800 + 64,x
+	inx
+	bne -
+	ldx #39
+-	lda #MARGIN_CH
+	sta HUD_SCR + (VIEW_ROW - 1) * 40,x
+	lda #COL_OUTSIDE
+	sta $d800 + (VIEW_ROW - 1) * 40,x
+	dex
+	bpl -
+} else {
 	; Seven stored rows, 280 bytes. Not sta $0200,x — hi $02 is the
 	; map reloc sentinel. The tail is $0300.
 	lda #<HUD_SCR
@@ -31,6 +50,7 @@ init_hud
 	inx
 	cpx #24					; 256 + 24 = 7 * 40
 	bne -
+}
 
 	ldx #0
 
@@ -161,10 +181,41 @@ init_hud
 
 
 }
-!if PLATFORM >= PLAT_BBC {
-	jsr face_init
+!if PLATFORM = PLAT_C64 {
+	jsr c64_hud_colors
 }
+	jsr face_init
 	jmp hud_keys
+
+!if PLATFORM < PLAT_BBC {
+; HUD face, A8 / C64 (the BBC's is bbc/bbcface.asm, same art and look timing): screen codes FACE_CH.. in
+; the UI charset. The head and mouth here; the eyes, which look about, in facetick.asm.
+FACE_SCR	= HUD_SCR + HUD_OFF_SHELL + HUD_FACE_COL
+
+face_init
+	ldx #3
+-	txa
+	clc
+	adc #FACE_CH			; the head
+	sta FACE_SCR,x
+	adc #16				; the mouth
+	sta FACE_SCR + 80,x
+	dex
+	bpl -
+	lda frame_flag
+	sta face_due			; eyes on the next tick
+	rts
+
+!set face_here = 1
+!if PLATFORM = PLAT_C64 {
+	!if USE_KRILL = 0 {
+		!set face_here = 0	; doomc64.asm: in the Krill loader's block
+	}
+}
+!if face_here = 1 {
+!source "facetick.asm"
+}
+}
 
 ; X = column, A = char. init_ptr = row base. Saves Y. Not abs,x (map sentinel).
 
@@ -181,63 +232,6 @@ hud_stax
 	lda hud_ch
 	rts
 hud_ch	!byte 0
-
-!if PLATFORM = PLAT_A8 {
-; Rows 0 and 1 while DMA is off. The blank line between them is enter_dl.
-; "entering" is 8 wide, so the column is (40-8)/2.
-hud_enter_rows
-	lda #<HUD_SCR
-	sta init_ptr
-	lda #>HUD_SCR
-	sta init_ptr+1
-	ldy #0
-	lda #HUD_CH_SP
-.er_sp
-	sta (init_ptr),y
-	iny
-	cpy #80
-	bcc .er_sp
-
-	ldx #16
-	ldy #0
-.er_en
-	lda hud_str_entering,y
-	beq .er_nm
-	jsr hud_stax
-	inx
-	iny
-	bne .er_en
-.er_nm
-	ldy #0
-.er_len
-	+lda_my map_name
-	beq .er_got
-	iny
-	cpy #HUD_MSG_W
-	bcc .er_len
-.er_got
-	sty hud_n
-	lda #HUD_MSG_W
-	sec
-	sbc hud_n
-	lsr
-	tax
-	ldy #0
-	lda #<HUD_SCR + HUD_OFF_MAP
-	sta init_ptr
-	lda #>HUD_SCR + HUD_OFF_MAP
-	sta init_ptr+1
-.er_cp
-	+lda_my map_name
-	beq .er_done
-	jsr hud_stax
-	inx
-	iny
-	cpy #HUD_MSG_W
-	bcc .er_cp
-.er_done
-	rts
-}
 
 ; Row 0: R/P/K/D/C/U milliseconds. D is unused (lines are inside K).
 ; C is clear. U is everything after the last clip.
@@ -872,11 +866,35 @@ th_name_hi
 	!byte >thn_soul, >thn_suit, >thn_lamp, >thn_barrel
 
 ; ASCII (UI charset), not PETSCII
+!if PLATFORM = PLAT_C64 {
+hud_str_title	!text "DoomC64",0
+c64_hud_colors
+	lda #COL_HUD_DIM		; the title and map name rows
+	ldx #79
+-	sta $d800 + HUD_OFF_TITLE,x
+	dex
+	bpl -
+	lda #COL_HUD_HEALTH		; (armour's follows its kind: c64vic.asm irq_publish_vic)
+	ldx #5
+-	sta $d800 + HUD_OFF_SHELL + HUD_HP_LABEL,x
+	dex
+	bpl -
+	sta $d800 + HUD_OFF_RKT + HUD_HP_NUM
+	sta $d800 + HUD_OFF_RKT + HUD_HP_NUM + 1
+	sta $d800 + HUD_OFF_RKT + HUD_HP_NUM + 2
+	lda #6					; blue keycard
+	sta $d800 + HUD_OFF_SHELL + HUD_KEY_COL_BLU
+	lda #7					; yellow keycard
+	sta $d800 + HUD_OFF_SHELLS + HUD_KEY_COL_YEL
+	lda #2					; red keycard
+	sta $d800 + HUD_OFF_RKT + HUD_KEY_COL_RED
+	rts
+} else {
 !if PLATFORM = PLAT_A8 {
 hud_str_title	!text "DoomA8",0
 } else {
 hud_str_title	!text "DoomBBC",0
 }
-hud_str_entering	!text "entering",0
+}
 hud_str_health	!text "health",0
 hud_str_armour	!text "armour",0

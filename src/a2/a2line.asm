@@ -29,16 +29,20 @@ plot_pixel
 	rts
 
 plot_red
-	jsr a2_addr
+	lda red_ok			; an orange room draws it white
+	bne +
+	jmp .pp
++	jsr a2_addr
 	lda (colptr),y
 	and a2_keep0,x
 	ora a2_red0,x
+	ora #$80			; orange needs the palette bit: in a green or violet room the byte turns
 	sta (colptr),y
 	cpx #3
 	bne .pp_rts
 	iny
 	lda (colptr),y
-	ora #$01
+	ora #$81
 	sta (colptr),y
 	rts
 

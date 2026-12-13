@@ -1754,16 +1754,21 @@ export class IntermissionView {
 }
 
 /** Preview screen heights. The BBC picture sets the focal length; a shorter one sees less. */
-const IM_PREVIEW_H = { bbc: 224, cpc: 168, a2e: 160 };
+const IM_PREVIEW_H = { bbc: 224, cpc: 168, a2e: 160, zx: 160, c64: 168 };
 /**
  * Per machine: picture width in pixels, pixel aspect (width/height), and the scale of the BBC picture
  * (160 wide pixels by 224 lines) onto it. The CPC cuts the BBC view; the Apple IIe card squeezes the
  * whole BBC picture into 140 fat pixels (a fat pixel is 1.83 lines wide) by 160 lines under its caption.
+ * The ZX Spectrum map is the BBC picture at 0.8 in square pixels: 256 x 160 (192 - 32 lines under the
+ * caption), 1bpp (tools/zx_genmenu.py).
+ * The C64 map is 160 x 168 wide MCM pixels (200 - 32 lines under the caption), matching the CPC crop.
  */
 const IM_PREVIEW_GEOM = {
   bbc: { w: 160, par: 2, sx: 1, sy: 1 },
   cpc: { w: 160, par: 2, sx: 1, sy: 1 },
   a2e: { w: 140, par: 256 / 140, sx: 140 / 160, sy: 160 / 224 },
+  zx: { w: 256, par: 1, sx: 1.6, sy: 0.8 },
+  c64: { w: 160, par: 2, sx: 1, sy: 1 },
 };
 
 /**
@@ -1819,7 +1824,7 @@ export class IntermissionPreviewView {
     canvas.addEventListener("pointerleave", end);
   }
 
-  /** "bbc", "cpc" or "a2e". Resizes the picture; call draw() after. */
+  /** "bbc", "cpc", "a2e", "zx" or "c64". Resizes the picture; call draw() after. */
   setMachine(machine) {
     this.machine = IM_PREVIEW_H[machine] ? machine : "bbc";
     this.h = IM_PREVIEW_H[this.machine];
@@ -1830,6 +1835,8 @@ export class IntermissionPreviewView {
     this.canvas.style.aspectRatio = `${this.w * this.geom.par} / ${this.h}`;
     this.canvas.classList.toggle("cpc", this.machine === "cpc");
     this.canvas.classList.toggle("a2e", this.machine === "a2e");
+    this.canvas.classList.toggle("zx", this.machine === "zx");
+    this.canvas.classList.toggle("c64", this.machine === "c64");
     this.img = this.ctx.createImageData(this.w, this.h);
   }
 

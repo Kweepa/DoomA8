@@ -38,6 +38,7 @@
 	tax
 	ldy .col
 	lda stamp_red
+	and red_ok			; 0 in an orange room: white
 	bne .red
 	lda (dst_ptr),y
 	ora a2_blit_lo,x
@@ -81,14 +82,16 @@
 ; A = pixel dots in byte Y.
 .redbyte
 	sta .mask
+	beq .rb_rts
 	and .odd
 	sta .set
 	lda .mask
 	eor #$ff
 	and (dst_ptr),y
 	ora .set
+	ora #$80			; the palette bit, for orange (see plot_red)
 	sta (dst_ptr),y
-	rts
+.rb_rts	rts
 
 .shift		!byte 0
 .col		!byte 0

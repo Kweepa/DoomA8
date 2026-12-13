@@ -15,6 +15,9 @@ apply_cheats
 	rts
 } else {
 
+!if PLATFORM = PLAT_C64 {
+!source "c64/c64cheats.asm"
+} else {
 CHEAT_IDLE	= 0
 CHEAT_GOT_I	= 1
 CHEAT_AFTER_ID	= 2
@@ -222,6 +225,9 @@ cheat_latch
 ; Main. cheat_req is IRQ-owned; copy it out under SEI.
 ; ---------------------------------------------------------------------------
 apply_cheats
+!if PLATFORM = PLAT_A2 {
+	jsr a2_cheats
+}
 	php
 	sei
 	lda cheat_req
@@ -302,13 +308,16 @@ apply_map
 	jmp episode_done
 .am_rts
 	rts
-
+}
 }
 
 ; A = lo, Y = hi. Status row, STATUS_MS.
 cheat_show
 	sta src_ptr
 	sty src_ptr+1
+!if PLATFORM = PLAT_A2 {
+	jsr a2_share_msg
+}
 	jsr hud_msg_blank
 	jsr hud_msg_center
 	lda #<STATUS_MS

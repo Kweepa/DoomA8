@@ -222,6 +222,8 @@ def main() -> None:
           <button type="button" id="btn-im-bbc" class="active" title="160×224 wide pixels">BBC</button>
           <button type="button" id="btn-im-cpc" title="160×168 wide pixels">CPC</button>
           <button type="button" id="btn-im-a2e" title="140×160 fat pixels (Apple IIe map card)">A2E</button>
+          <button type="button" id="btn-im-zx" title="256×160 pixels, 1bpp (ZX Spectrum map, under the caption)">ZX</button>
+          <button type="button" id="btn-im-c64" title="160×168 wide pixels (C64 MCM map, 200-32 under caption)">C64</button>
         </div>
         <div class="preview-frame preview-3d-frame">
           <canvas id="im-preview-canvas"></canvas>

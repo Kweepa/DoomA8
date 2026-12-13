@@ -207,7 +207,9 @@ draw_explosion
 	bcc .de_n
 	sta x0
 
+!if PLATFORM = PLAT_A8 {
 	lsr x0
+}
 
 	ldx enemy_idx
 	lda fx_vy,x
