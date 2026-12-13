@@ -1,0 +1,15 @@
+^W/S.........^ Move
+^A/D.........^ Strafe
+^O/P.........^ Turn
+^Space.......^ Fire
+^1-5.........^ Select weapon
+^Caps+S......^ Quick save
+^Caps+L......^ Quick load
+^Symbol Shft.^ Back (menus)
+^
+Kempston or Sinclair 1 joystick:
+choose yours in Options.
+
+Walk into doors to open them.
+Walk over items to pick them up.
+Walk into switches to use them.
