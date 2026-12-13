@@ -62,10 +62,16 @@ def make_prefs(dst: Path, src: Path, extra: dict[str, str]) -> None:
     dst.write_text("\n".join(out) + "\n", encoding="latin-1")
 
 
+def copy_missing(src: str, dst: str) -> str:
+    return dst if os.path.exists(dst) else shutil.copy2(src, dst)
+
+
 def data_dir(printer_file: Path) -> Path:
-    if not (CACHE / "BeebFile").is_dir():
-        shutil.copytree(PRISTINE, CACHE, dirs_exist_ok=True, ignore=shutil.ignore_patterns("DiscIms"))
-        (CACHE / "DiscIms").mkdir(exist_ok=True)
+    # Every time: Windows' temp cleanup deletes the files a Master 128 never opens, and BeebEm then asks to
+    # copy them back.
+    shutil.copytree(PRISTINE, CACHE, dirs_exist_ok=True, ignore=shutil.ignore_patterns("DiscIms"),
+                    copy_function=copy_missing)
+    (CACHE / "DiscIms").mkdir(exist_ok=True)
     make_prefs(CACHE / "Preferences.cfg", PRISTINE / "Preferences.cfg", {"PrinterFile": str(printer_file)})
     return CACHE
 
