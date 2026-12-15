@@ -300,6 +300,16 @@ Tick60:
     bit 0, b
     ret z
     ; fall through
+; [HL] += 4, saturating.
+Add4:
+    ld a, [hl]
+    add 4
+    jr nc, .ok
+    ld a, 255
+.ok:
+    ld [hl], a
+    ret
+
 ; Newly pressed keys -> the cheat queue (cpc/game/cheats.asm): code = half row (FE first) * 8 + bit.
 CheatScan:
     ld hl, wCkPrev
@@ -320,16 +330,6 @@ CheatScan:
     ld e, a
     rlc b
     jr c, .r                        ; after $7F the 0 comes round
-    ret
-
-; [HL] += 4, saturating.
-Add4:
-    ld a, [hl]
-    add 4
-    jr nc, .ok
-    ld a, 255
-.ok:
-    ld [hl], a
     ret
 
 ; Keyboard + the joystick chosen in Options (wJoyMode) -> C = pad (hJoy layout: right, left, up, down,
